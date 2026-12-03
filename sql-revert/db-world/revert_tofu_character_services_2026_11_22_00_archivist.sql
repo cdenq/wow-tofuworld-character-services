@@ -3,7 +3,7 @@
 -- Schema: acore_world. Re-runnable. No stock rows change.
 -- Check: SELECT COUNT(*) FROM acore_world.creature_template WHERE entry = 900042;  -- expected 0
 
-DELETE FROM `creature` WHERE `id1` = 900042;
+DELETE FROM `creature` WHERE `id` = 900042;
 DELETE FROM `creature_template_model` WHERE `CreatureID` = 900042;
 DELETE FROM `creature_template` WHERE `entry` = 900042;
 DELETE FROM `npc_text` WHERE `ID` BETWEEN 900018 AND 900019 OR `ID` BETWEEN 900064 AND 900066;
