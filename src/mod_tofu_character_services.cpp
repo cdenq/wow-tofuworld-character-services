@@ -38,6 +38,7 @@
 #include "ObjectAccessor.h"
 #include "Pet.h"
 #include "Player.h"
+#include "SpellHistory.h"
 #include "ScriptMgr.h"
 #include "ScriptedGossip.h"
 #include "WorldSession.h"
@@ -752,15 +753,11 @@ namespace
             player->ModifyMoney(-int32(cost));
 
         // Every spell and item cooldown (Hearthstone, trinkets, and potions included); the client is told each one is clear.
-        player->RemoveAllSpellCooldown();
+        player->GetSpellHistory()->ResetAllCooldowns();
 
         // The active pet's cooldowns, the same way Player::RemoveArenaSpellCooldowns(true) clears them.
         if (Pet* pet = player->GetPet())
-        {
-            for (auto const& cooldown : pet->m_CreatureSpellCooldowns)
-                player->SendClearCooldown(cooldown.first, pet);
-            pet->m_CreatureSpellCooldowns.clear();
-        }
+            pet->GetSpellHistory()->ResetAllCooldowns();
 
         LOG_INFO("module", "mod-tofu-character-services: {} (guid {}) refreshed all cooldowns for {} copper.", player->GetName(), player->GetGUID().GetCounter(), cost);
         Notify(player, "Your cooldowns are refreshed.");
