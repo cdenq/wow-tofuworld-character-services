@@ -2,16 +2,16 @@
 
 An AzerothCore module for Tofu Worldview (mod-playerbots fork of azerothcore-wotlk, 3.3.5a). It adds one NPC, **Archivist Ellery Ashby <Character Services>** (creature 900042), whose menu offers:
 
-1. **Arrange my characters**: reorder the characters on your account. The new order shows on the character screen. Also available anywhere with the player command `.charorder`.
+1. **Arrange character order**: reorder the characters on your account. The new order shows on the character screen. Also available anywhere with the player command `.charorder`.
 2. **Change my name**: the client asks for a new name at the character screen after you log out.
 3. **Change my race**: the client's race change screen (same faction) opens at the character screen after you log out.
 4. **Change my faction**: the client's faction change screen opens at the character screen after you log out. Your mailbox must be empty and you must have no auctions or bids.
 5. **Leave combat**: shown only while you are in combat. Refused inside dungeons, raids, battlegrounds, and arenas, and while anything alive is attacking you nearby.
-6. **Autonomous alts**: your other characters, each marked on or off; turn one on or off, or show its status (`.autoalt start|stop|status <char>`, `.autoalt list`); also a read-only list of every autonomous alt on the realm with its account name.
+6. **Manage autonomous alts**: your other characters, each marked on or off; turn one on or off, or show its status (`.autoalt start|stop|status <char>`, `.autoalt list`); also a read-only list of every autonomous alt on the realm with its account name.
 7. **Alt parties**: every party with its member count; create, join and lead, add one of your alts, remove a member, disband, or list (`.autoalt party ...`).
 8. **Toggle AoE loot: ON/OFF** (`.aoeloot on|off`): one option that shows the current state, read from the player setting `mod-aoe-loot` index 0 kept by the Tofu mod-aoe-loot fork (the choice survives relogs and restarts). The new state is shown on screen.
-9. **My XP rate**: show my XP rate, set a custom XP rate from 1 to 20, reset back to 1 (`.xp view|set|default`). Turning XP gain on or off is left to the Experience Eliminator NPCs.
-10. **Toggle Realm First achievement eligibility: ON/OFF** (`.realmfirst optout on|off`, Tofu fork of mod-realm-first-titles with `RealmFirstTitles.AllowPlayerOptOut = 1`); the new state is shown on screen in yellow. Off keeps the Realm Firsts the character already holds and leaves new ones open for others; turning it back on counts only new progress.
+9. **Change EXP rate**: show my XP rate, set a custom XP rate from 1 to 20, reset back to 1 (`.xp view|set|default`). Turning XP gain on or off is left to the Experience Eliminator NPCs.
+10. **Toggle Realm-First eligibility: ON/OFF** (`.realmfirst optout on|off`, Tofu fork of mod-realm-first-titles with `RealmFirstTitles.AllowPlayerOptOut = 1`); the new state is shown on screen in yellow. Off keeps the Realm Firsts the character already holds and leaves new ones open for others; turning it back on counts only new progress.
 11. **Refresh all cooldowns**: shown only out of combat. Clears every spell and item cooldown (Hearthstone, trinkets, and potions included) and your active pet's, at the price in `TofuCharServices.ResetCooldowns.Cost`. Refused inside dungeons, raids, battlegrounds, and arenas. Debuffs such as Forbearance, Sated, Exhaustion, Hypothermia, and Weakened Soul stay.
 
 Sections 6 to 11 each have their own settings key and are off by default.

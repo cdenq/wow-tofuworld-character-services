@@ -1,8 +1,8 @@
 /*
  * mod-tofu-character-services (Tofu Worldview)
  *
- * One NPC, Archivist Ellery Ashby <Character Services>, with five services:
- * - Arrange my characters: reorder the characters on the account (writes characters.order, which the core's
+ * One NPC, Archivist Ellery Ashby <Character Services>, with these services:
+ * - Arrange character order: reorder the characters on the account (writes characters.order, which the core's
  *   character list query sorts by). Ported from Souicia/mod-character-order (MIT, see NOTICE), which also gives
  *   the player command .charorder.
  * - Change my name, Change my race, Change my faction: set the core's at-login flag (AT_LOGIN_RENAME,
@@ -1373,7 +1373,7 @@ namespace
 
         if (g_Config.enable)
         {
-            AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Scroll_03") + "Arrange my characters", SENDER_MAIN, ACTION_ORDER);
+            AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Scroll_03") + "Arrange character order", SENDER_MAIN, ACTION_ORDER);
 
             if (HasPendingChange(player))
             {
@@ -1393,7 +1393,7 @@ namespace
                 AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_Holy_BorrowedTime") + "Refresh all cooldowns", SENDER_MAIN, ACTION_RESET_COOLDOWNS, "Refresh every spell and item cooldown, your Hearthstone and your pet's included?", g_Config.resetCooldownsCost, false);
 
             if (g_Config.autoAlt)
-                AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_Holy_PrayerOfSpirit") + "Autonomous alts", SENDER_MAIN, ACTION_ALTS);
+                AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_Holy_PrayerOfSpirit") + "Manage autonomous alts", SENDER_MAIN, ACTION_ALTS);
             if (g_Config.autoAlt && g_Config.autoAltParties)
                 AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Misc_GroupNeedMore") + "Alt parties", SENDER_MAIN, ACTION_PARTIES);
             if (g_Config.aoeLoot)
@@ -1404,14 +1404,14 @@ namespace
                     AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Misc_Bag_10_Black") + "Toggle AoE loot: |cff7A1E1EOFF|r", SENDER_MAIN, ACTION_AOE_ON);
             }
             if (g_Config.xp)
-                AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_Holy_SurgeOfLight") + "My XP rate", SENDER_MAIN, ACTION_XP);
+                AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_Holy_SurgeOfLight") + "Change EXP rate", SENDER_MAIN, ACTION_XP);
 
             if (g_Config.realmFirst)
             {
                 if (!RealmFirstEligible(player))
-                    AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Achievement_General") + "Toggle Realm First achievement eligibility: |cff7A1E1EOFF|r", SENDER_MAIN, ACTION_REALM_FIRST_ON, "Let this character earn Realm First achievements again? Only new progress counts: a Realm First it would have earned while they were off is not granted.", 0, false);
+                    AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Achievement_General") + "Toggle Realm-First eligibility: |cff7A1E1EOFF|r", SENDER_MAIN, ACTION_REALM_FIRST_ON, "Let this character earn Realm First achievements again? Only new progress counts: a Realm First it would have earned while they were off is not granted.", 0, false);
                 else
-                    AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Achievement_General") + "Toggle Realm First achievement eligibility: |cff1E7A1EON|r", SENDER_MAIN, ACTION_REALM_FIRST_OFF, "Stop this character from earning Realm First achievements, so they stay open for others? Realm Firsts it already holds are kept.", 0, false);
+                    AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Achievement_General") + "Toggle Realm-First eligibility: |cff1E7A1EON|r", SENDER_MAIN, ACTION_REALM_FIRST_OFF, "Stop this character from earning Realm First achievements, so they stay open for others? Realm Firsts it already holds are kept.", 0, false);
             }
         }
 
@@ -1540,7 +1540,7 @@ public:
                 {
                     RunCommand(player, action == ACTION_REALM_FIRST_OFF ? ".realmfirst optout on" : ".realmfirst optout off");
                     // Yellow on-screen message with the state the command actually left (it refuses when opt-out is off).
-                    ChatHandler(player->GetSession()).SendNotification(std::string("Realm First achievement eligibility: ") + (RealmFirstEligible(player) ? "ON" : "OFF"));
+                    ChatHandler(player->GetSession()).SendNotification(std::string("Realm-First eligibility: ") + (RealmFirstEligible(player) ? "ON" : "OFF"));
                 }
                 else
                     CloseGossipMenuFor(player);
