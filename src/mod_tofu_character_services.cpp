@@ -9,6 +9,9 @@
  *   AT_LOGIN_CHANGE_RACE, AT_LOGIN_CHANGE_FACTION), the same flags .character rename, changerace and changefaction
  *   set. The 3.3.5a client then shows its own rename, race change or faction change screen at the character list,
  *   and the core's CharacterHandler does the conversion.
+ * - Migrate to new account: after a warning page and a typed account name, moves the character to another account
+ *   (characters.account, as the GM command .character changeaccount does). The player is sent to the character screen
+ *   at once, and the move is written in the logout hook, after the core's logout save.
  * - Leave combat: ends the player's combat state outside instances when nothing alive is attacking nearby.
  * - Refresh all cooldowns: clears every spell and item cooldown of the player and the active pet, out of combat and
  *   outside instances (Player::RemoveAllSpellCooldown, the call behind the GM command .cooldown).
@@ -32,7 +35,9 @@
 #include "Chat.h"
 #include "Config.h"
 #include "Creature.h"
+#include "CharacterPackets.h"
 #include "DatabaseEnv.h"
+#include "GameTime.h"
 #include "Log.h"
 #include "Map.h"
 #include "ObjectAccessor.h"
@@ -41,6 +46,8 @@
 #include "SpellHistory.h"
 #include "ScriptMgr.h"
 #include "ScriptedGossip.h"
+#include "World.h"
+#include "WorldConfig.h"
 #include "WorldSession.h"
 
 #include <algorithm>
@@ -58,12 +65,13 @@ using namespace Acore::ChatCommands;
 
 namespace
 {
-    // npc_text rows from this module's SQL (registry: npc_text 900018 to 900019 and 900064 to 900066).
+    // npc_text rows from this module's SQL (registry: npc_text 900018 to 900019, 900064 to 900066, and 900083).
     constexpr uint32 NPC_TEXT_MAIN = 900018;
     constexpr uint32 NPC_TEXT_ORDER = 900019;
     constexpr uint32 NPC_TEXT_ALTS = 900064;
     constexpr uint32 NPC_TEXT_PARTIES = 900065;
     constexpr uint32 NPC_TEXT_XP = 900066;
+    constexpr uint32 NPC_TEXT_MIGRATE = 900083;
 
     // mod-autonomous-altbots stores each character's on/off choice in this player setting (read only here).
     constexpr char AUTOALT_SETTING_SOURCE[] = "mod_autonomous_altbots";
@@ -100,6 +108,7 @@ namespace
     constexpr uint32 ACTION_REALM_FIRST_OFF = 14;
     constexpr uint32 ACTION_REALM_FIRST_ON = 15;
     constexpr uint32 ACTION_RESET_COOLDOWNS = 16;
+    constexpr uint32 ACTION_MIGRATE = 17;
 
     // Autonomous alts (action = character GUID unless noted).
     constexpr uint32 SENDER_ALT_SELECT = 0x54430010;
@@ -128,6 +137,10 @@ namespace
     constexpr uint32 XP_DEFAULT = 2;
     constexpr float XP_RATE_MIN = 1.0f;
     constexpr float XP_RATE_MAX = 20.0f;
+
+    // Migrate to new account: the warning page's Continue option (coded: the typed account name).
+    constexpr uint32 SENDER_MIGRATE_CONFIRM = 0x54430040;
+    constexpr std::size_t ACCOUNT_NAME_MAX_LENGTH = 32;
 
     constexpr uint32 CHARACTER_ORDER_SENDER_SELECT = 0x434F0001;
     constexpr uint32 CHARACTER_ORDER_SENDER_SELECTED = 0x434F0002;
@@ -161,6 +174,8 @@ namespace
         bool realmFirst = false;
         bool resetCooldowns = false;
         uint32 resetCooldownsCost = 0;
+        bool migrate = false;
+        std::string migrateExcludedPrefix = "RND";
     };
 
     ModuleConfig g_Config;
@@ -169,6 +184,11 @@ namespace
     // update threads, so access is locked.
     std::mutex g_AddMenuMutex;
     std::unordered_map<uint32, uint32> g_AddMenuParty;
+
+    // Characters on their way to another account (character GUID counter -> destination account id). Written when the
+    // player confirms, read and erased by the logout hook, which does the move after the core's logout save.
+    std::mutex g_MigrateMutex;
+    std::unordered_map<uint32, uint32> g_PendingMigrations;
 
     void LoadConfig()
     {
@@ -186,6 +206,8 @@ namespace
         g_Config.realmFirst = sConfigMgr->GetOption<bool>("TofuCharServices.RealmFirst.Enable", false);
         g_Config.resetCooldowns = sConfigMgr->GetOption<bool>("TofuCharServices.ResetCooldowns.Enable", false);
         g_Config.resetCooldownsCost = sConfigMgr->GetOption<uint32>("TofuCharServices.ResetCooldowns.Cost", 0);
+        g_Config.migrate = sConfigMgr->GetOption<bool>("TofuCharServices.Migrate.Enable", false);
+        g_Config.migrateExcludedPrefix = sConfigMgr->GetOption<std::string>("TofuCharServices.Migrate.ExcludedAccountPrefix", "RND");
     }
 
     std::string Icon(char const* name)
@@ -1322,7 +1344,190 @@ namespace
         }
     }
 
-    // Options with a text box (party name, custom XP rate).
+    // ---------------------------------------------------------------------------------------------------------
+    // Migrate to new account
+    // ---------------------------------------------------------------------------------------------------------
+
+    bool IsMigrationPending(Player* player)
+    {
+        std::lock_guard<std::mutex> lock(g_MigrateMutex);
+        return g_PendingMigrations.contains(player->GetGUID().GetCounter());
+    }
+
+    // The service's own refusals on top of the name, race, and faction change ones (bots, combat, battleground or
+    // arena, a pending change).
+    bool IsMigrationRefused(Player* player, std::string& reason)
+    {
+        if (!g_Config.migrate)
+        {
+            reason = "That service is closed.";
+            return true;
+        }
+        if (IsRefused(player, reason))
+            return true;
+        if (IsMigrationPending(player))
+        {
+            reason = "This character is already being moved.";
+            return true;
+        }
+        return false;
+    }
+
+    // The warning page (npc_text 900083): Continue opens the account name box, Cancel goes back to the main menu.
+    void ShowMigrateWarning(Player* player, Creature* creature)
+    {
+        std::string reason;
+        if (IsMigrationRefused(player, reason))
+        {
+            CloseGossipMenuFor(player);
+            Notify(player, reason);
+            return;
+        }
+
+        ClearGossipMenuFor(player);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Continue", SENDER_MIGRATE_CONFIRM, 0, "Type the name of the account to move " + player->GetName() + " to.", 0, true);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Cancel", SENDER_MAIN, ACTION_BACK_TO_MAIN);
+        SendGossipMenuFor(player, NPC_TEXT_MIGRATE, creature->GetGUID());
+    }
+
+    bool StartsWithIgnoreCase(std::string const& text, std::string const& prefix)
+    {
+        if (prefix.empty() || text.size() < prefix.size())
+            return false;
+        return std::equal(prefix.begin(), prefix.end(), text.begin(), [](unsigned char a, unsigned char b) { return std::toupper(a) == std::toupper(b); });
+    }
+
+    // Validates the typed account name and the destination, turns the character off as an autonomous alt and takes
+    // it out of its alt party, then sends the player to the character screen. The move itself is FinishMigration, in
+    // the logout hook.
+    void MigrateCharacter(Player* player, std::string const& typed)
+    {
+        CloseGossipMenuFor(player);
+
+        std::string reason;
+        if (IsMigrationRefused(player, reason))
+        {
+            Notify(player, reason);
+            return;
+        }
+
+        // Account names are stored in upper case; anything that is not printable ASCII, or a | (chat escape), cannot
+        // be an account name here and is not echoed back.
+        if (typed.empty() || typed.size() > ACCOUNT_NAME_MAX_LENGTH || !std::all_of(typed.begin(), typed.end(), [](unsigned char c) { return c > 32 && c < 127 && c != '|'; }))
+        {
+            Notify(player, "That is not an account name.");
+            return;
+        }
+
+        std::string accountName = typed;
+        std::transform(accountName.begin(), accountName.end(), accountName.begin(), [](unsigned char c) { return static_cast<char>(std::toupper(c)); });
+
+        uint32 const accountId = AccountMgr::GetId(accountName);
+        if (!accountId)
+        {
+            Notify(player, "No account named " + accountName + ".");
+            return;
+        }
+        if (accountId == player->GetSession()->GetAccountId())
+        {
+            Notify(player, player->GetName() + " is already on account " + accountName + ".");
+            return;
+        }
+        if (StartsWithIgnoreCase(accountName, g_Config.migrateExcludedPrefix))
+        {
+            Notify(player, "Characters cannot be moved to a bot account.");
+            return;
+        }
+        if (AccountMgr::GetCharactersCount(accountId) >= sWorld->getIntConfig(CONFIG_CHARACTERS_PER_REALM))
+        {
+            Notify(player, "Account " + accountName + " has no free character slot.");
+            return;
+        }
+        if (player->getClass() == CLASS_DEATH_KNIGHT)
+        {
+            uint64 deathKnights = 0;
+            if (QueryResult result = CharacterDatabase.Query("SELECT COUNT(guid) FROM characters WHERE account = {} AND class = {}", accountId, uint32(CLASS_DEATH_KNIGHT)))
+                deathKnights = (*result)[0].Get<uint64>();
+            if (deathKnights >= sWorld->getIntConfig(CONFIG_HEROIC_CHARACTERS_PER_REALM))
+            {
+                Notify(player, "Account " + accountName + " already has as many death knights as it may.");
+                return;
+            }
+        }
+
+        // An autonomous alt would start playing on its own for the new account: turn it off and take it out of its
+        // party with mod-autonomous-altbots' own commands, which also update that module's in-memory state.
+        ChatHandler handler(player->GetSession());
+        if (player->GetPlayerSetting(AUTOALT_SETTING_SOURCE, 0).value)
+        {
+            handler.ParseCommands(".autoalt stop " + player->GetName());
+            if (player->GetPlayerSetting(AUTOALT_SETTING_SOURCE, 0).value)
+            {
+                Notify(player, "Turn " + player->GetName() + " off as an autonomous alt first.");
+                return;
+            }
+        }
+        if (CharacterDatabase.Query("SELECT 1 FROM tofu_autoalt_party_member WHERE guid = {}", player->GetGUID().GetCounter()))
+        {
+            handler.ParseCommands(".autoalt party remove " + player->GetName());
+            if (CharacterDatabase.Query("SELECT 1 FROM tofu_autoalt_party_member WHERE guid = {}", player->GetGUID().GetCounter()))
+            {
+                Notify(player, "Take " + player->GetName() + " out of its alt party first.");
+                return;
+            }
+        }
+
+        {
+            std::lock_guard<std::mutex> lock(g_MigrateMutex);
+            g_PendingMigrations[player->GetGUID().GetCounter()] = accountId;
+        }
+
+        LOG_INFO("module", "mod-tofu-character-services: {} (guid {}, account {}) is moving to account {} ({}).", player->GetName(), player->GetGUID().GetCounter(), player->GetSession()->GetAccountId(), accountName, accountId);
+        Notify(player, "Moving " + player->GetName() + " to account " + accountName + ".");
+
+        // An instant logout, as in an inn: the session logs the player out at its next update, and the client returns
+        // to the character screen (SMSG_LOGOUT_COMPLETE) without the 20-second wait.
+        WorldPackets::Character::LogoutResponse logoutResponse;
+        logoutResponse.LogoutResult = 0;
+        logoutResponse.Instant = true;
+        player->GetSession()->SendPacket(logoutResponse.Write());
+        player->GetSession()->SetLogoutStartTime(GameTime::GetGameTime().count() - 20);
+    }
+
+    // Logout hook: moves a character whose migration was confirmed. Checks the destination once more, since another
+    // character may have filled its last slot meanwhile; a refused move leaves the character where it was.
+    void FinishMigration(Player* player)
+    {
+        uint32 const guid = player->GetGUID().GetCounter();
+        uint32 accountId = 0;
+        {
+            std::lock_guard<std::mutex> lock(g_MigrateMutex);
+            auto const it = g_PendingMigrations.find(guid);
+            if (it == g_PendingMigrations.end())
+                return;
+            accountId = it->second;
+            g_PendingMigrations.erase(it);
+        }
+
+        uint32 const oldAccountId = player->GetSession()->GetAccountId();
+        std::string accountName;
+        if (!AccountMgr::GetName(accountId, accountName) || AccountMgr::GetCharactersCount(accountId) >= sWorld->getIntConfig(CONFIG_CHARACTERS_PER_REALM))
+        {
+            LOG_WARN("module", "mod-tofu-character-services: {} (guid {}) was not moved: account {} is gone or full.", player->GetName(), guid, accountId);
+            return;
+        }
+
+        // Synchronous, so the character list query that follows the logout already sees the new account. The order is
+        // cleared so the character sorts last on the new account's character screen.
+        CharacterDatabase.DirectExecute("UPDATE characters SET account = {}, `order` = NULL WHERE guid = {}", accountId, guid);
+        sCharacterCache->UpdateCharacterAccountId(player->GetGUID(), accountId);
+        sWorld->UpdateRealmCharCount(oldAccountId);
+        sWorld->UpdateRealmCharCount(accountId);
+
+        LOG_INFO("module", "mod-tofu-character-services: {} (guid {}) moved from account {} to account {} ({}).", player->GetName(), guid, oldAccountId, accountName, accountId);
+    }
+
+    // Options with a text box (party name, custom XP rate, account name).
     void HandleCodedSelect(Player* player, Creature* creature, uint32 sender, char const* code)
     {
         std::string const text = Trim(code);
@@ -1336,6 +1541,12 @@ namespace
                 return;
             }
             RunCommand(player, ".autoalt party create " + text);
+            return;
+        }
+
+        if (sender == SENDER_MIGRATE_CONFIRM && g_Config.migrate)
+        {
+            MigrateCharacter(player, text);
             return;
         }
 
@@ -1384,6 +1595,8 @@ namespace
                 AddServiceOption(player, ACTION_RENAME, "INV_Misc_Note_01", "Change my name");
                 AddServiceOption(player, ACTION_RACE, "Ability_Rogue_Disguise", "Change my race");
                 AddServiceOption(player, ACTION_FACTION, "INV_BannerPVP_01", "Change my faction");
+                if (g_Config.migrate)
+                    AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_Arcane_Blink") + "Migrate to new account", SENDER_MAIN, ACTION_MIGRATE);
             }
 
             if (g_Config.leaveCombat && player->IsInCombat())
@@ -1502,6 +1715,9 @@ public:
             case ACTION_RESET_COOLDOWNS:
                 ResetCooldowns(player);
                 break;
+            case ACTION_MIGRATE:
+                ShowMigrateWarning(player, creature);
+                break;
             case ACTION_BACK_TO_MAIN:
                 ShowMainMenu(player, creature);
                 break;
@@ -1587,11 +1803,20 @@ public:
     }
 };
 
-// Handles the .charorder menu, whose gossip source is the player (the NPC's menu is handled by its CreatureScript).
+// Handles the .charorder menu, whose gossip source is the player (the NPC's menu is handled by its CreatureScript),
+// and finishes an account migration at logout.
 class TofuCharServicesPlayerScript : public PlayerScript
 {
 public:
-    TofuCharServicesPlayerScript() : PlayerScript("TofuCharServicesPlayerScript", { PLAYERHOOK_ON_GOSSIP_SELECT }) { }
+    TofuCharServicesPlayerScript() : PlayerScript("TofuCharServicesPlayerScript", { PLAYERHOOK_ON_GOSSIP_SELECT, PLAYERHOOK_ON_LOGOUT }) { }
+
+    // Runs in WorldSession::LogoutPlayer after the logout save and before the client is sent to the character screen,
+    // so the character list the client asks for next already shows the move. The save never writes characters.account.
+    void OnPlayerLogout(Player* player) override
+    {
+        if (player)
+            FinishMigration(player);
+    }
 
     void OnPlayerGossipSelect(Player* player, uint32 /*menuId*/, uint32 sender, uint32 action) override
     {
@@ -1610,7 +1835,7 @@ public:
     void OnAfterConfigLoad(bool /*reload*/) override
     {
         LoadConfig();
-        LOG_INFO("module", "mod-tofu-character-services: {} (name {}c, race {}c, faction {}c, leave combat {}, .charorder {}, autoalt {}, parties {}, aoeloot {}, xp {}, realm first {}).", g_Config.enable ? "enabled" : "disabled", g_Config.renameCost, g_Config.raceCost, g_Config.factionCost, g_Config.leaveCombat ? "on" : "off", g_Config.command ? "on" : "off", g_Config.autoAlt ? "on" : "off", g_Config.autoAltParties ? "on" : "off", g_Config.aoeLoot ? "on" : "off", g_Config.xp ? "on" : "off", g_Config.realmFirst ? "on" : "off");
+        LOG_INFO("module", "mod-tofu-character-services: {} (name {}c, race {}c, faction {}c, leave combat {}, .charorder {}, autoalt {}, parties {}, aoeloot {}, xp {}, realm first {}, migrate {}).", g_Config.enable ? "enabled" : "disabled", g_Config.renameCost, g_Config.raceCost, g_Config.factionCost, g_Config.leaveCombat ? "on" : "off", g_Config.command ? "on" : "off", g_Config.autoAlt ? "on" : "off", g_Config.autoAltParties ? "on" : "off", g_Config.aoeLoot ? "on" : "off", g_Config.xp ? "on" : "off", g_Config.realmFirst ? "on" : "off", g_Config.migrate ? "on" : "off");
     }
 };
 

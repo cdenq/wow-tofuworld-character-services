@@ -108,3 +108,20 @@ TofuCharServices.Xp.Enable = 0
 #                     1 - On
 
 TofuCharServices.RealmFirst.Enable = 0
+
+#    TofuCharServices.Migrate.Enable
+#        Description: Offer "Migrate to new account": after a warning page and a typed account name, moves the
+#                     character to that account for good and returns the player to the character screen. Refused for
+#                     a missing, own, bot, or full account, a death knight past HeroicCharactersPerRealm, in combat,
+#                     in a battleground or arena, and while a name, race, or faction change is waiting.
+#        Default:     0 - Off
+#                     1 - On
+
+TofuCharServices.Migrate.Enable = 0
+
+#    TofuCharServices.Migrate.ExcludedAccountPrefix
+#        Description: Accounts whose name starts with this (any case) cannot receive a character: the playerbots
+#                     random and addclass bot accounts. Empty refuses none.
+#        Default:     "RND"
+
+TofuCharServices.Migrate.ExcludedAccountPrefix = "RND"
