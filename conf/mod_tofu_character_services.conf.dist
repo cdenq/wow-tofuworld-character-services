@@ -5,7 +5,8 @@
 ########################################
 #
 # Archivist Ellery Ashby <Character Services> (creature 900042, place with .npc add 900042): arrange the account's
-# characters, change name, change race, change faction, leave combat, and refresh all cooldowns, plus menus for the player commands of
+# characters, change name, change race, change faction, migrate to another account, leave combat, refresh all cooldowns, and
+# saved talent sets, plus menus for the player commands of
 # mod-autonomous-altbots (.autoalt), mod-aoe-loot (.aoeloot), and mod-individual-xp (.xp), each with its own key
 # below. Bots never get these services.
 #
@@ -125,3 +126,65 @@ TofuCharServices.Migrate.Enable = 0
 #        Default:     "RND"
 
 TofuCharServices.Migrate.ExcludedAccountPrefix = "RND"
+
+#    TofuCharServices.TalentSets.Enable
+#        Description: Offer "Manage my talents": save the active spec as a named set (talents, glyphs, the 144 action
+#                     buttons, and the talents and action bar of the hunter pet that is out), then load, overwrite,
+#                     rename, or delete sets. Loading rebuilds the active spec from the set at no reset cost; the
+#                     other dual spec is not touched. Refused for bots, when dead, in combat, in a duel, in a
+#                     battleground or arena, on a flight path, in a vehicle, while mounted, for an Iron Man
+#                     character, and when an offhand that only Titan's Grip or Dual Wield allows would not fit in the
+#                     bags. A load sends away the pet, totems, and summons, clears the player's own buffs as
+#                     ClearOwnBuffs says, and empties mana and the current power, as a dual spec switch does.
+#                     Needs EnablePlayerSettings = 1 in worldserver.conf.
+#        Default:     0 - Off
+#                     1 - On
+
+TofuCharServices.TalentSets.Enable = 0
+
+#    TofuCharServices.TalentSets.MaxSets
+#        Description: How many sets each character can keep (1 to 25).
+#        Default:     10
+
+TofuCharServices.TalentSets.MaxSets = 10
+
+#    TofuCharServices.TalentSets.LoadCost
+#        Description: Price of loading a set, in copper (10000 = 1 gold). Saving, renaming, and deleting are free.
+#        Default:     0 - Free
+
+TofuCharServices.TalentSets.LoadCost = 0
+
+#    TofuCharServices.TalentSets.IncludeGlyphs
+#        Description: Loading a set also puts back the glyphs it was saved with, without using glyph items (as dual
+#                     spec keeps glyphs per spec). With 0 the current glyphs stay.
+#        Default:     1 - On
+#                     0 - Off
+
+TofuCharServices.TalentSets.IncludeGlyphs = 1
+
+#    TofuCharServices.TalentSets.IncludeActionBars
+#        Description: Loading a set also puts back its 144 action buttons; buttons for spells the character does not
+#                     know after the load are left empty. With 0 the current buttons stay.
+#        Default:     1 - On
+#                     0 - Off
+
+TofuCharServices.TalentSets.IncludeActionBars = 1
+
+#    TofuCharServices.TalentSets.ClearOwnBuffs
+#        Description: At a load, remove every positive, non-passive aura from the player's own spellbook spells that
+#                     the player cast on themselves, group members, and their pets on the same map (talents change a
+#                     buff's strength when it is cast), except the player's own stances, presences, and forms.
+#                     Positive auras from spells, talents, and glyphs the new set does not have are removed either way.
+#                     Negative auras such as Forbearance, Weakened Soul, Hypothermia, Sated, and Exhaustion always stay.
+#        Default:     1 - On
+#                     0 - Off (only auras from what the new set does not have)
+
+TofuCharServices.TalentSets.ClearOwnBuffs = 1
+
+#    TofuCharServices.TalentSets.CooldownOnLoadSpells
+#        Description: Spell IDs, separated by spaces, that start their cooldown when a load leaves the character
+#                     knowing them and they are not already on cooldown, so a swap cannot reset cooldowns spent under
+#                     another set. 11958 Cold Snap, 23989 Readiness, 14185 Preparation.
+#        Default:     "11958 23989 14185"
+
+TofuCharServices.TalentSets.CooldownOnLoadSpells = "11958 23989 14185"
