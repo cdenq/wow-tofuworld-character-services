@@ -6,7 +6,7 @@
 #
 # Archivist Ellery Ashby <Character Services> (creature 900042, place with .npc add 900042): arrange the account's
 # characters, change name, change race, change faction, migrate to another account, leave combat, refresh all cooldowns, and
-# saved talent sets, plus menus for the player commands of
+# saved talent sets, the character shelf, plus menus for the player commands of
 # mod-autonomous-altbots (.autoalt), mod-aoe-loot (.aoeloot), and mod-individual-xp (.xp), each with its own key
 # below. Bots never get these services.
 #
@@ -126,6 +126,26 @@ TofuCharServices.Migrate.Enable = 0
 #        Default:     "RND"
 
 TofuCharServices.Migrate.ExcludedAccountPrefix = "RND"
+
+#    TofuCharServices.Shelf.Enable
+#        Description: Offer "Character shelf": the character list shows at most Shelf.MaxActive characters and the
+#                     rest wait on a shelf, on the same account; the player shelves, takes back, or swaps characters
+#                     here. When more reach the list (created, migrated in, restored), the one played longest ago is
+#                     shelved by itself and the next login names it. Needs core patch 0007 with
+#                     Tofu.CharacterShelf.EnumHooks = 1 in worldserver.conf (else it stays off, with a startup
+#                     warning), and CharactersPerRealm, CharactersPerAccount, and HeroicCharactersPerRealm raised (up
+#                     to 255) so an account can hold more than 10 characters. Before turning this off, lower those
+#                     three again: an account with more than 10 characters would send them all to the client.
+#        Default:     0 - Off
+#                     1 - On
+
+TofuCharServices.Shelf.Enable = 0
+
+#    TofuCharServices.Shelf.MaxActive
+#        Description: How many characters the character list shows (1 to 10). 9 keeps Create New Character on screen.
+#        Default:     9
+
+TofuCharServices.Shelf.MaxActive = 9
 
 #    TofuCharServices.TalentSets.Enable
 #        Description: Offer "Manage my talents": save the active spec as a named set (talents, glyphs, the 144 action

@@ -15,6 +15,8 @@
  * - Leave combat: ends the player's combat state outside instances when nothing alive is attacking nearby.
  * - Refresh all cooldowns: clears every spell and item cooldown of the player and the active pet, out of combat and
  *   outside instances (Player::RemoveAllSpellCooldown, the call behind the GM command .cooldown).
+ * - Character shelf: keeps at most 9 characters on the account's character list and the rest on a shelf, with swaps
+ *   (tofu_character_shelf.cpp; needs core patch 0007).
  * - Manage my talents: saved talent sets (talents, glyphs, action bars, and hunter pet talents) loaded into the active
  *   spec with guards against carrying anything over from the tree being left (tofu_talent_sets.cpp).
  * - Menus for other modules' player commands: Autonomous alts and Alt parties (.autoalt, mod-autonomous-altbots),
@@ -51,6 +53,7 @@
 #include "World.h"
 #include "WorldConfig.h"
 #include "WorldSession.h"
+#include "tofu_character_shelf.h"
 #include "tofu_talent_sets.h"
 
 #include <algorithm>
@@ -113,6 +116,7 @@ namespace
     constexpr uint32 ACTION_RESET_COOLDOWNS = 16;
     constexpr uint32 ACTION_MIGRATE = 17;
     constexpr uint32 ACTION_TALENTS = 18;
+    constexpr uint32 ACTION_SHELF = 19;
 
     // Autonomous alts (action = character GUID unless noted).
     constexpr uint32 SENDER_ALT_SELECT = 0x54430010;
@@ -161,6 +165,7 @@ namespace
     constexpr uint32 CHARACTER_ORDER_ACTION_MOVE_BOTTOM = 5;
 
     static_assert(TofuTalentSets::MAIN_SENDER == SENDER_MAIN && TofuTalentSets::MAIN_ACTION_BACK == ACTION_BACK_TO_MAIN, "the talent set page's Back option must match the main menu");
+    static_assert(TofuCharacterShelf::MAIN_SENDER == SENDER_MAIN && TofuCharacterShelf::MAIN_ACTION_BACK == ACTION_BACK_TO_MAIN, "the shelf page's Back option must match the main menu");
 
     constexpr uint32 PENDING_MASK = AT_LOGIN_RENAME | AT_LOGIN_CHANGE_RACE | AT_LOGIN_CHANGE_FACTION;
 
@@ -215,6 +220,7 @@ namespace
         g_Config.migrate = sConfigMgr->GetOption<bool>("TofuCharServices.Migrate.Enable", false);
         g_Config.migrateExcludedPrefix = sConfigMgr->GetOption<std::string>("TofuCharServices.Migrate.ExcludedAccountPrefix", "RND");
         TofuTalentSets::LoadConfig();
+        TofuCharacterShelf::LoadConfig();
     }
 
     std::string Icon(char const* name)
@@ -1615,6 +1621,9 @@ namespace
             if (TofuTalentSets::IsEnabled())
                 AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Misc_Book_11") + "Manage my talents", SENDER_MAIN, ACTION_TALENTS);
 
+            if (TofuCharacterShelf::IsEnabled())
+                AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Misc_Book_09") + "Character shelf", SENDER_MAIN, ACTION_SHELF);
+
             if (g_Config.autoAlt)
                 AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_Holy_PrayerOfSpirit") + "Manage autonomous alts", SENDER_MAIN, ACTION_ALTS);
             if (g_Config.autoAlt && g_Config.autoAltParties)
@@ -1695,7 +1704,7 @@ public:
 
         if (sender != SENDER_MAIN)
         {
-            if (!g_Config.enable || (!HandleOrderSelect(player, creature, sender, action) && !HandleCommandSelect(player, creature, sender, action) && !TofuTalentSets::HandleSelect(player, creature, sender, action)))
+            if (!g_Config.enable || (!HandleOrderSelect(player, creature, sender, action) && !HandleCommandSelect(player, creature, sender, action) && !TofuTalentSets::HandleSelect(player, creature, sender, action) && !TofuCharacterShelf::HandleSelect(player, creature, sender, action)))
                 CloseGossipMenuFor(player);
             return true;
         }
@@ -1734,6 +1743,12 @@ public:
             case ACTION_TALENTS:
                 if (TofuTalentSets::IsEnabled())
                     TofuTalentSets::ShowPage(player, creature);
+                else
+                    CloseGossipMenuFor(player);
+                break;
+            case ACTION_SHELF:
+                if (TofuCharacterShelf::IsEnabled())
+                    TofuCharacterShelf::ShowPage(player, creature);
                 else
                     CloseGossipMenuFor(player);
                 break;
@@ -1854,7 +1869,7 @@ public:
     void OnAfterConfigLoad(bool /*reload*/) override
     {
         LoadConfig();
-        LOG_INFO("module", "mod-tofu-character-services: {} (name {}c, race {}c, faction {}c, leave combat {}, .charorder {}, autoalt {}, parties {}, aoeloot {}, xp {}, realm first {}, migrate {}, {}).", g_Config.enable ? "enabled" : "disabled", g_Config.renameCost, g_Config.raceCost, g_Config.factionCost, g_Config.leaveCombat ? "on" : "off", g_Config.command ? "on" : "off", g_Config.autoAlt ? "on" : "off", g_Config.autoAltParties ? "on" : "off", g_Config.aoeLoot ? "on" : "off", g_Config.xp ? "on" : "off", g_Config.realmFirst ? "on" : "off", g_Config.migrate ? "on" : "off", TofuTalentSets::StatusText());
+        LOG_INFO("module", "mod-tofu-character-services: {} (name {}c, race {}c, faction {}c, leave combat {}, .charorder {}, autoalt {}, parties {}, aoeloot {}, xp {}, realm first {}, migrate {}, {}, {}).", g_Config.enable ? "enabled" : "disabled", g_Config.renameCost, g_Config.raceCost, g_Config.factionCost, g_Config.leaveCombat ? "on" : "off", g_Config.command ? "on" : "off", g_Config.autoAlt ? "on" : "off", g_Config.autoAltParties ? "on" : "off", g_Config.aoeLoot ? "on" : "off", g_Config.xp ? "on" : "off", g_Config.realmFirst ? "on" : "off", g_Config.migrate ? "on" : "off", TofuTalentSets::StatusText(), TofuCharacterShelf::StatusText());
     }
 };
 
@@ -1865,4 +1880,5 @@ void AddSC_mod_tofu_character_services()
     new TofuCharServicesPlayerScript();
     new TofuCharServicesWorldScript();
     TofuTalentSets::AddScripts();
+    TofuCharacterShelf::AddScripts();
 }
