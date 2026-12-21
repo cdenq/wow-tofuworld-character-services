@@ -928,10 +928,10 @@ namespace
         AddGossipItemFor(player, GOSSIP_ICON_CHAT, SetLabel(summary, active), SENDER_SET, id);
 
         std::string loadPopup = "Load " + set->name + " into your active spec? Your pet, totems, and summons are sent away, your own buffs on yourself and your group are removed, and your mana starts from empty.";
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_Holy_MagicalSentry") + "Load into my active spec", SENDER_LOAD, id, loadPopup, g_Config.loadCost, false);
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Misc_Note_01") + "Overwrite with my current talents", SENDER_OVERWRITE, id, "Replace " + set->name + " with your current talents, glyphs, and action bars?", 0, false);
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Feather_04") + "Rename", SENDER_RENAME, id, "Type a new name: 1 to 24 letters, digits, spaces, or - _ ( ) / + . ,", 0, true);
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_ChargeNegative") + "Delete", SENDER_DELETE, id, "Delete " + set->name + " for good?", 0, false);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_Holy_MagicalSentry") + "Load into my active spec.", SENDER_LOAD, id, loadPopup, g_Config.loadCost, false);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Misc_Note_01") + "Overwrite with my current talents.", SENDER_OVERWRITE, id, "Replace " + set->name + " with your current talents, glyphs, and action bars?", 0, false);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Feather_04") + "Rename.", SENDER_RENAME, id, "Type a new name: 1 to 24 letters, digits, spaces, or - _ ( ) / + . ,", 0, true);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_ChargeNegative") + "Delete.", SENDER_DELETE, id, "Delete " + set->name + " for good?", 0, false);
         AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Back to my talent sets", SENDER_PAGE, 0);
         SendGossipMenuFor(player, NPC_TEXT_TALENTS, creature->GetGUID());
     }
@@ -1004,7 +1004,7 @@ namespace TofuTalentSets
         std::vector<SetSummary> const sets = LoadSummaries(guid);
 
         if (sets.size() < g_Config.maxSets)
-            AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_ChargePositive") + "Save my current talents as a new set...", SENDER_SAVE_NEW, 0, "Name the new set: 1 to 24 letters, digits, spaces, or - _ ( ) / + . ,", 0, true);
+            AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_ChargePositive") + "Save my current talents as a new set.", SENDER_SAVE_NEW, 0, "Name the new set: 1 to 24 letters, digits, spaces, or - _ ( ) / + . ,", 0, true);
         else
             AddGossipItemFor(player, GOSSIP_ICON_CHAT, "You have " + std::to_string(g_Config.maxSets) + " sets, the most you can keep. Overwrite or delete one.", SENDER_PAGE, 0);
 

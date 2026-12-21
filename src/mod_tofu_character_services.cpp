@@ -453,16 +453,16 @@ namespace
         AddGossipItemFor(player, GOSSIP_ICON_CHAT, information, CHARACTER_ORDER_SENDER_SELECTED, selected->Guid);
 
         if (position > 1)
-            AddGossipItemFor(player, GOSSIP_ICON_DOT, "Move up", CHARACTER_ORDER_SENDER_MOVE_UP, selected->Guid);
+            AddGossipItemFor(player, GOSSIP_ICON_DOT, "Move up.", CHARACTER_ORDER_SENDER_MOVE_UP, selected->Guid);
 
         if (position < characters.size())
-            AddGossipItemFor(player, GOSSIP_ICON_DOT, "Move down", CHARACTER_ORDER_SENDER_MOVE_DOWN, selected->Guid);
+            AddGossipItemFor(player, GOSSIP_ICON_DOT, "Move down.", CHARACTER_ORDER_SENDER_MOVE_DOWN, selected->Guid);
 
         if (position > 1)
-            AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, "Move to top", CHARACTER_ORDER_SENDER_MOVE_TOP, selected->Guid);
+            AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, "Move to top.", CHARACTER_ORDER_SENDER_MOVE_TOP, selected->Guid);
 
         if (position < characters.size())
-            AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, "Move to bottom", CHARACTER_ORDER_SENDER_MOVE_BOTTOM, selected->Guid);
+            AddGossipItemFor(player, GOSSIP_ICON_INTERACT_1, "Move to bottom.", CHARACTER_ORDER_SENDER_MOVE_BOTTOM, selected->Guid);
 
         AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Return to character list", CHARACTER_ORDER_SENDER_NAVIGATION, CHARACTER_ORDER_ACTION_BACK);
 
@@ -924,8 +924,8 @@ namespace
         for (AltEntry const& entry : alts)
             AddGossipItemFor(player, GOSSIP_ICON_CHAT, AltLabel(entry), SENDER_ALT_SELECT, entry.Guid);
 
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Scroll_03") + "Show all my alts in chat", SENDER_ALT_LIST, 0);
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Misc_Book_09") + "Show every autonomous alt on the realm", SENDER_ALT_GLOBAL, 0);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Scroll_03") + "Show all my alts in chat.", SENDER_ALT_LIST, 0);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Misc_Book_09") + "Show every autonomous alt on the realm.", SENDER_ALT_GLOBAL, 0);
         AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Back to character services", SENDER_MAIN, ACTION_BACK_TO_MAIN);
         SendGossipMenuFor(player, NPC_TEXT_ALTS, creature->GetGUID());
     }
@@ -1007,10 +1007,10 @@ namespace
         ClearGossipMenuFor(player);
         AddGossipItemFor(player, GOSSIP_ICON_CHAT, AltLabel(entry), SENDER_ALT_SELECT, entry.Guid);
         if (entry.Enabled)
-            AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_ChargeNegative") + "Turn off: log it out and keep it offline", SENDER_ALT_OFF, entry.Guid);
+            AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_ChargeNegative") + "Turn off: log it out and keep it offline.", SENDER_ALT_OFF, entry.Guid);
         else
-            AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_ChargePositive") + "Turn on: let it play on its own", SENDER_ALT_ON, entry.Guid);
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Misc_Spyglass_02") + "Show its status in chat", SENDER_ALT_STATUS, entry.Guid);
+            AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_ChargePositive") + "Turn on: let it play on its own.", SENDER_ALT_ON, entry.Guid);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Misc_Spyglass_02") + "Show its status in chat.", SENDER_ALT_STATUS, entry.Guid);
         AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Back to my alts", SENDER_MAIN, ACTION_ALTS);
         SendGossipMenuFor(player, NPC_TEXT_ALTS, creature->GetGUID());
     }
@@ -1068,8 +1068,8 @@ namespace
         for (PartyEntry const& party : LoadParties())
             AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Misc_GroupNeedMore") + party.Name + " (" + std::to_string(party.Members) + " of 5)", SENDER_PARTY_SELECT, party.Id);
 
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_ChargePositive") + "Create a party...", SENDER_PARTY_CREATE, 0, "Type a name for the new party: 1 to 32 letters, digits, - or _.", 0, true);
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Scroll_03") + "Show all parties in chat", SENDER_PARTY_LIST, 0);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_ChargePositive") + "Create a party.", SENDER_PARTY_CREATE, 0, "Type a name for the new party: 1 to 32 letters, digits, - or _.", 0, true);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Scroll_03") + "Show all parties in chat.", SENDER_PARTY_LIST, 0);
         AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Back to character services", SENDER_MAIN, ACTION_BACK_TO_MAIN);
         SendGossipMenuFor(player, NPC_TEXT_PARTIES, creature->GetGUID());
     }
@@ -1086,13 +1086,13 @@ namespace
 
         ClearGossipMenuFor(player);
         AddGossipItemFor(player, GOSSIP_ICON_CHAT, party.Name + " - " + std::to_string(party.Members) + " of 5 members", SENDER_PARTY_SELECT, party.Id);
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Ability_Warrior_BattleShout") + "Join and lead this party", SENDER_PARTY_JOIN, party.Id);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Ability_Warrior_BattleShout") + "Join and lead this party.", SENDER_PARTY_JOIN, party.Id);
         if (party.Members < 5)
-            AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_ChargePositive") + "Add one of my alts", SENDER_PARTY_ADD_MENU, party.Id);
+            AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_ChargePositive") + "Add one of my alts.", SENDER_PARTY_ADD_MENU, party.Id);
         if (party.Members > 0)
-            AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_ChargeNegative") + "Remove a member", SENDER_PARTY_REMOVE_MENU, party.Id);
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Scroll_03") + "Show its members in chat", SENDER_PARTY_LIST, party.Id);
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Ability_Rogue_FeignDeath") + "Disband this party", SENDER_PARTY_DISBAND, party.Id, "Disband " + party.Name + "? Its members stay autonomous alts.", 0, false);
+            AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_ChargeNegative") + "Remove a member.", SENDER_PARTY_REMOVE_MENU, party.Id);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Scroll_03") + "Show its members in chat.", SENDER_PARTY_LIST, party.Id);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Ability_Rogue_FeignDeath") + "Disband this party.", SENDER_PARTY_DISBAND, party.Id, "Disband " + party.Name + "? Its members stay autonomous alts.", 0, false);
         AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Back to all parties", SENDER_PARTY_BACK, 0);
         SendGossipMenuFor(player, NPC_TEXT_PARTIES, creature->GetGUID());
     }
@@ -1165,9 +1165,9 @@ namespace
     void ShowXpMenu(Player* player, Creature* creature)
     {
         ClearGossipMenuFor(player);
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Misc_Spyglass_02") + "Show my XP rate", SENDER_XP, XP_VIEW);
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Misc_Note_01") + "Set a custom XP rate (1-20)...", SENDER_XP_CUSTOM, 0, "Type your XP rate from 1 to 20, for example 4 or 2.5.", 0, true);
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_Holy_Renew") + "Reset my XP rate back to 1", SENDER_XP, XP_DEFAULT);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Misc_Spyglass_02") + "Show my XP rate.", SENDER_XP, XP_VIEW);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Misc_Note_01") + "Set a custom XP rate (1-20).", SENDER_XP_CUSTOM, 0, "Type your XP rate from 1 to 20, for example 4 or 2.5.", 0, true);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_Holy_Renew") + "Reset my XP rate back to 1.", SENDER_XP, XP_DEFAULT);
         AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Back to character services", SENDER_MAIN, ACTION_BACK_TO_MAIN);
         SendGossipMenuFor(player, NPC_TEXT_XP, creature->GetGUID());
     }
@@ -1597,35 +1597,35 @@ namespace
 
         if (g_Config.enable)
         {
-            AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Scroll_03") + "Arrange character order", SENDER_MAIN, ACTION_ORDER);
+            AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Scroll_03") + "Arrange character order.", SENDER_MAIN, ACTION_ORDER);
 
             if (HasPendingChange(player))
             {
-                AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_ChargeNegative") + "Cancel my pending change", SENDER_MAIN, ACTION_CANCEL, "Cancel your pending change? Anything you paid is refunded.", 0, false);
+                AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_ChargeNegative") + "Cancel my pending change.", SENDER_MAIN, ACTION_CANCEL, "Cancel your pending change? Anything you paid is refunded.", 0, false);
             }
             else
             {
-                AddServiceOption(player, ACTION_RENAME, "INV_Misc_Note_01", "Change my name");
-                AddServiceOption(player, ACTION_RACE, "Ability_Rogue_Disguise", "Change my race");
-                AddServiceOption(player, ACTION_FACTION, "INV_BannerPVP_01", "Change my faction");
+                AddServiceOption(player, ACTION_RENAME, "INV_Misc_Note_01", "Change my name.");
+                AddServiceOption(player, ACTION_RACE, "Ability_Rogue_Disguise", "Change my race.");
+                AddServiceOption(player, ACTION_FACTION, "INV_BannerPVP_01", "Change my faction.");
                 if (g_Config.migrate)
-                    AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_Arcane_Blink") + "Migrate to new account", SENDER_MAIN, ACTION_MIGRATE);
+                    AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_Arcane_Blink") + "Migrate to a new account.", SENDER_MAIN, ACTION_MIGRATE);
             }
 
             if (g_Config.leaveCombat && player->IsInCombat())
-                AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Achievement_BG_AB_defendflags") + "Leave combat", SENDER_MAIN, ACTION_LEAVE_COMBAT);
+                AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Achievement_BG_AB_defendflags") + "Leave combat.", SENDER_MAIN, ACTION_LEAVE_COMBAT);
 
             if (g_Config.resetCooldowns && !player->IsInCombat())
-                AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_Holy_BorrowedTime") + "Refresh all cooldowns", SENDER_MAIN, ACTION_RESET_COOLDOWNS, "Refresh every spell and item cooldown, your Hearthstone and your pet's included?", g_Config.resetCooldownsCost, false);
+                AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_Holy_BorrowedTime") + "Refresh all cooldowns.", SENDER_MAIN, ACTION_RESET_COOLDOWNS, "Refresh every spell and item cooldown, your Hearthstone and your pet's included?", g_Config.resetCooldownsCost, false);
 
             if (TofuTalentSets::IsEnabled())
-                AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Misc_Book_11") + "Manage my talents", SENDER_MAIN, ACTION_TALENTS);
+                AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Misc_Book_11") + "Manage my talents.", SENDER_MAIN, ACTION_TALENTS);
 
             if (TofuCharacterShelf::IsEnabled())
                 AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Misc_Book_09") + "Character shelf", SENDER_MAIN, ACTION_SHELF);
 
             if (g_Config.autoAlt)
-                AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_Holy_PrayerOfSpirit") + "Manage autonomous alts", SENDER_MAIN, ACTION_ALTS);
+                AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_Holy_PrayerOfSpirit") + "Manage autonomous alts.", SENDER_MAIN, ACTION_ALTS);
             if (g_Config.autoAlt && g_Config.autoAltParties)
                 AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Misc_GroupNeedMore") + "Alt parties", SENDER_MAIN, ACTION_PARTIES);
             if (g_Config.aoeLoot)
@@ -1636,7 +1636,7 @@ namespace
                     AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Misc_Bag_10_Black") + "Toggle AoE loot: |cff7A1E1EOFF|r", SENDER_MAIN, ACTION_AOE_ON);
             }
             if (g_Config.xp)
-                AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_Holy_SurgeOfLight") + "Change EXP rate", SENDER_MAIN, ACTION_XP);
+                AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_Holy_SurgeOfLight") + "Change EXP rate.", SENDER_MAIN, ACTION_XP);
 
             if (g_Config.realmFirst)
             {

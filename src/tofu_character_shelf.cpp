@@ -470,9 +470,9 @@ void TofuCharacterShelf::ShowPage(Player* player, Creature* creature)
 
     ClearGossipMenuFor(player);
     if (active > 1)
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Put a character on the shelf (" + std::to_string(active) + " of " + std::to_string(g_Config.maxActive) + " on your list)", SENDER_SHELVE_LIST, 0);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Put a character on the shelf (" + std::to_string(active) + " of " + std::to_string(g_Config.maxActive) + " on your list).", SENDER_SHELVE_LIST, 0);
     if (shelved)
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Take a character off the shelf (" + std::to_string(shelved) + " on the shelf)", SENDER_TAKE_LIST, 0);
+        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Take a character off the shelf (" + std::to_string(shelved) + " on the shelf).", SENDER_TAKE_LIST, 0);
     AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Back to character services", MAIN_SENDER, MAIN_ACTION_BACK);
     SendGossipMenuFor(player, NPC_TEXT_SHELF, creature->GetGUID());
 }
