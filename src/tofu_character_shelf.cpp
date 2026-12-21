@@ -6,9 +6,10 @@
  *
  * The 9 rule (TofuCharServices.Shelf.MaxActive) is kept every time the character list is asked for
  * (OnBeforeAccountCharacterEnum), so it covers every way a character reaches an account: created, migrated in,
- * .character changeaccount, a restored deleted character, a player dump. Too many: the active characters played
- * longest ago go to the shelf (a character that never logged in counts from its creation). None at all: the shelved
- * character played last comes back, so an account is never left with an empty list.
+ * .character changeaccount, a restored deleted character, a player dump. Too many: the newest character (latest
+ * creation) stays; of the rest, characters that never logged in go first (oldest created first), then those whose
+ * last logout is oldest; a tie goes to the one lower on the character screen (Chris, 2026-12-21). None at all: the
+ * shelved character played last comes back, so an account is never left with an empty list.
  *
  * Writes are synchronous (DirectExecute): the list query that follows a hook, a logout, or a swap must see them.
  */
@@ -80,6 +81,9 @@ namespace
         uint8 level = 0;
         uint8 cls = 0;
         uint64 lastPlayed = 0;  // last logout, or creation for a character that never logged in
+        uint64 logout = 0;      // characters.logout_time; 0 = never logged in
+        uint64 created = 0;     // characters.creation_date as unix time
+        std::size_t position = 0; // place on the character screen (COALESCE(order, guid) order)
         bool shelved = false;
     };
 
@@ -87,7 +91,7 @@ namespace
     {
         std::vector<Entry> list;
         QueryResult result = CharacterDatabase.Query("SELECT CAST(guid AS UNSIGNED), name, CAST(level AS UNSIGNED), CAST(class AS UNSIGNED), "
-            "CAST(GREATEST(logout_time, COALESCE(UNIX_TIMESTAMP(creation_date), 0)) AS UNSIGNED) FROM characters "
+            "CAST(logout_time AS UNSIGNED), CAST(COALESCE(UNIX_TIMESTAMP(creation_date), 0) AS UNSIGNED) FROM characters "
             "WHERE account = {} AND deleteInfos_Name IS NULL ORDER BY COALESCE(`order`, guid)", accountId);
         if (!result)
             return list;
@@ -100,7 +104,10 @@ namespace
             e.name = f[1].Get<std::string>();
             e.level = uint8(f[2].Get<uint64>());
             e.cls = uint8(f[3].Get<uint64>());
-            e.lastPlayed = f[4].Get<uint64>();
+            e.logout = f[4].Get<uint64>();
+            e.created = f[5].Get<uint64>();
+            e.lastPlayed = std::max(e.logout, e.created);
+            e.position = list.size();
             e.shelved = g_Shelved.contains(e.guid);
             list.push_back(std::move(e));
         } while (result->NextRow());
@@ -135,14 +142,33 @@ namespace
         for (Entry const& e : list)
             (e.shelved ? shelved : active).push_back(&e);
 
+        LOG_INFO("module", "mod-tofu-character-services: shelf: character list for account {}: {} listed, {} shelved.", accountId, active.size(), shelved.size());
+
         auto older = [](Entry const* a, Entry const* b) { return a->lastPlayed != b->lastPlayed ? a->lastPlayed < b->lastPlayed : a->guid < b->guid; };
         if (active.size() > g_Config.maxActive)
         {
-            std::sort(active.begin(), active.end(), older);
-            for (std::size_t i = 0; i < active.size() - g_Config.maxActive; ++i)
+            // The newest character stays (the one just made); the rest are candidates in shelving order.
+            auto newest = std::max_element(active.begin(), active.end(), [](Entry const* a, Entry const* b) { return a->created != b->created ? a->created < b->created : a->guid < b->guid; });
+            std::vector<Entry const*> candidates;
+            for (auto itr = active.begin(); itr != active.end(); ++itr)
+                if (itr != newest)
+                    candidates.push_back(*itr);
+            std::sort(candidates.begin(), candidates.end(), [](Entry const* a, Entry const* b)
             {
-                Shelve(active[i]->guid, true);
-                LOG_INFO("module", "mod-tofu-character-services: shelf: {} (guid {}, account {}) went to the shelf to keep {} characters on the list.", active[i]->name, active[i]->guid, accountId, g_Config.maxActive);
+                bool const aNever = a->logout == 0;
+                bool const bNever = b->logout == 0;
+                if (aNever != bNever)
+                    return aNever;
+                uint64 const aTime = aNever ? a->created : a->logout;
+                uint64 const bTime = bNever ? b->created : b->logout;
+                if (aTime != bTime)
+                    return aTime < bTime;
+                return a->position > b->position;
+            });
+            for (std::size_t i = 0; i < active.size() - g_Config.maxActive && i < candidates.size(); ++i)
+            {
+                Shelve(candidates[i]->guid, true);
+                LOG_INFO("module", "mod-tofu-character-services: shelf: {} (guid {}, account {}) went to the shelf to keep {} characters on the list.", candidates[i]->name, candidates[i]->guid, accountId, g_Config.maxActive);
             }
         }
         else if (active.empty() && !shelved.empty())
@@ -370,9 +396,12 @@ namespace
                 Enforce(accountId);
         }
 
-        bool CanAccountShowCharacter(uint32 /*accountId*/, uint32 guidLow) override
+        bool CanAccountShowCharacter(uint32 accountId, uint32 guidLow) override
         {
-            return !On() || !IsShelved(guidLow);
+            if (!On() || !IsShelved(guidLow))
+                return true;
+            LOG_INFO("module", "mod-tofu-character-services: shelf: guid {} left out of account {}'s character list.", guidLow, accountId);
+            return false;
         }
     };
 
