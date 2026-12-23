@@ -355,7 +355,8 @@ namespace
         }
         else
         {
-            for (std::size_t index = 0; index < characters.size(); ++index)
+            // The core aborts on a gossip menu of more than 32 options, and an account can hold more characters than that. The Journal's page lists them all.
+            for (std::size_t index = 0; index < std::min<std::size_t>(characters.size(), GOSSIP_MAX_MENU_ITEMS); ++index)
             {
                 CharacterOrderEntry const& entry = characters[index];
                 AddGossipItemFor(player, GOSSIP_ICON_CHAT, BuildCharacterText(entry, index + 1), CHARACTER_ORDER_SENDER_SELECT, entry.Guid);
