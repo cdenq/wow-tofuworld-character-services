@@ -1,7 +1,8 @@
 /*
- * mod-tofu-character-services: saved talent sets (Archivist menu "Manage my talents").
+ * mod-tofu-character-services: saved talent sets.
  *
- * The Archivist's main file calls these; everything else about talent sets lives in tofu_talent_sets.cpp.
+ * tofu_character_services_api.h is the way in for the Journal; everything else about talent sets lives in
+ * tofu_talent_sets.cpp.
  */
 
 #ifndef TOFU_TALENT_SETS_H
@@ -9,33 +10,52 @@
 
 #include "Define.h"
 
+#include <array>
 #include <string>
+#include <vector>
 
-class Creature;
 class Player;
 
 namespace TofuTalentSets
 {
-    // The main menu's sender and its "back to the main menu" action (mod_tofu_character_services.cpp checks they match).
-    constexpr uint32 MAIN_SENDER = 0x54430001;
-    constexpr uint32 MAIN_ACTION_BACK = 8;
+    struct Summary
+    {
+        uint32 id;
+        std::string name;
+        std::array<uint32, 3> points;   // per tree, in the client's order
+        bool active;                    // the active spec was last loaded from or saved to it, and still matches
+    };
 
-    // Every talent set sender is in 0x54430050 to 0x5443005F.
-    constexpr uint32 SENDER_FIRST = 0x54430050;
-    constexpr uint32 SENDER_LAST = 0x5443005F;
+    struct Talent
+    {
+        uint32 id;                      // Talent.dbc
+        uint32 rank;                    // 1 = first
+    };
+
+    struct Glyph
+    {
+        uint32 spellId;
+        bool major;
+    };
 
     void LoadConfig();
     bool IsEnabled();
     std::string StatusText();
+    uint32 MaxSets();
+    uint32 LoadCost();
 
-    // The "Manage my talents" page.
-    void ShowPage(Player* player, Creature* creature);
+    // The character's sets, by id.
+    std::vector<Summary> List(Player* player);
 
-    // A click on a talent set option; false when the sender is not a talent set sender.
-    bool HandleSelect(Player* player, Creature* creature, uint32 sender, uint32 action);
+    // One set's talents and glyphs; false when it does not exist.
+    bool Describe(Player* player, uint32 id, std::vector<Talent>& talents, std::vector<Glyph>& glyphs);
 
-    // A typed name from a text box; false when the sender is not a talent set sender.
-    bool HandleCode(Player* player, Creature* creature, uint32 sender, uint32 action, char const* code);
+    // Each answers on screen and in chat, and refuses what it cannot do.
+    void SaveNew(Player* player, std::string const& name);
+    void Load(Player* player, uint32 id);
+    void Overwrite(Player* player, uint32 id);
+    void Rename(Player* player, uint32 id, std::string const& name);
+    void Delete(Player* player, uint32 id);
 
     // Registers the player, pet, and world scripts (delete with the character, sync at logout, pet talents on summon, startup purge).
     void AddScripts();

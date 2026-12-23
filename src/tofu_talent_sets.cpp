@@ -1,5 +1,5 @@
 /*
- * mod-tofu-character-services: saved talent sets (Archivist menu "Manage my talents").
+ * mod-tofu-character-services: saved talent sets (the Journal's Character Services page).
  *
  * A set is a snapshot of the active spec: talents (talent id and rank), glyphs, the 144 action buttons, and, for a
  * hunter, the talents and action bar of each pet that was out when the set was saved or synced. Loading a set rebuilds
@@ -40,7 +40,6 @@
 #include "CharmInfo.h"
 #include "Chat.h"
 #include "Config.h"
-#include "Creature.h"
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
 #include "GameTime.h"
@@ -50,7 +49,6 @@
 #include "Pet.h"
 #include "Player.h"
 #include "ScriptMgr.h"
-#include "ScriptedGossip.h"
 #include "SpellAuraEffects.h"
 #include "SpellAuras.h"
 #include "SpellHistory.h"
@@ -74,18 +72,6 @@
 
 namespace
 {
-    constexpr uint32 NPC_TEXT_TALENTS = 900084;
-
-    constexpr uint32 SENDER_PAGE = 0x54430050;        // action 0: the talent sets page
-    constexpr uint32 SENDER_SAVE_NEW = 0x54430051;    // coded: the typed name
-    constexpr uint32 SENDER_SET = 0x54430052;         // action: set id, opens that set's page
-    constexpr uint32 SENDER_LOAD = 0x54430053;        // action: set id
-    constexpr uint32 SENDER_OVERWRITE = 0x54430054;   // action: set id
-    constexpr uint32 SENDER_RENAME = 0x54430055;      // coded, action: set id
-    constexpr uint32 SENDER_DELETE = 0x54430056;      // action: set id
-
-    static_assert(SENDER_PAGE >= TofuTalentSets::SENDER_FIRST && SENDER_DELETE <= TofuTalentSets::SENDER_LAST, "talent set senders must stay in their range");
-
     // Player settings: the same source as the main file (index 0 is its refund amount). Index 1 + spec holds the id of
     // the set that spec was last loaded from or saved to (0 = none).
     constexpr char SETTING_SOURCE[] = "mod-tofu-character-services";
@@ -96,7 +82,7 @@ namespace
     constexpr uint32 CHALLENGE_IRON_MAN = 7;
 
     constexpr std::size_t NAME_MAX_LENGTH = 24;
-    constexpr uint32 MAX_SETS_LIMIT = 25;              // the page also has a save option and Back (gossip shows 32 at most)
+    constexpr uint32 MAX_SETS_LIMIT = 25;
 
     struct Config
     {
@@ -113,7 +99,7 @@ namespace
 
     // Hunter pets that get their saved talents at their next summon: character GUID counter -> pet numbers. Filled by
     // a load, emptied as each pet is called (and at logout), so talents the player changes later are never reverted.
-    // Gossip and pet events run on map threads, so access is locked.
+    // Pet events run on map threads, so access is locked.
     std::mutex g_PendingPetsMutex;
     std::unordered_map<uint32, std::unordered_set<uint32>> g_PendingPets;
 
@@ -151,11 +137,6 @@ namespace
         std::vector<BarButton> bars;
     };
 
-    std::string Icon(char const* name)
-    {
-        return std::string("|TInterface\\Icons\\") + name + ":30:30:-18:0|t ";
-    }
-
     void Notify(Player* player, std::string const& text)
     {
         ChatHandler handler(player->GetSession());
@@ -179,9 +160,8 @@ namespace
         return text;
     }
 
-    std::string Trim(char const* code)
+    std::string Trim(std::string text)
     {
-        std::string text = code ? code : "";
         auto notSpace = [](unsigned char c) { return !std::isspace(c); };
         text.erase(text.begin(), std::find_if(text.begin(), text.end(), notSpace));
         text.erase(std::find_if(text.rbegin(), text.rend(), notSpace).base(), text.end());
@@ -899,43 +879,6 @@ namespace
         Notify(player, text);
     }
 
-    // ---------- menus ----------
-
-    std::string SetLabel(SetSummary const& set, bool active)
-    {
-        std::string label = set.name + " (" + std::to_string(set.points[0]) + "/" + std::to_string(set.points[1]) + "/" + std::to_string(set.points[2]) + ")";
-        if (active)
-            label += " |cff1E7A1E- active|r";
-        return label;
-    }
-
-    void ShowSetPage(Player* player, Creature* creature, uint32 id)
-    {
-        uint32 const guid = player->GetGUID().GetCounter();
-        std::optional<SetData> set = LoadSet(guid, id, false);
-        if (!set)
-        {
-            TofuTalentSets::ShowPage(player, creature);
-            return;
-        }
-
-        ClearGossipMenuFor(player);
-        SetSummary summary;
-        for (SetSummary const& s : LoadSummaries(guid))
-            if (s.id == id)
-                summary = s;
-        bool const active = ActiveSetId(player) == id && set->talents == CaptureTalents(player);
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, SetLabel(summary, active), SENDER_SET, id);
-
-        std::string loadPopup = "Load " + set->name + " into your active spec? Your pet, totems, and summons are sent away, your own buffs on yourself and your group are removed, and your mana starts from empty.";
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_Holy_MagicalSentry") + "Load into my active spec.", SENDER_LOAD, id, loadPopup, g_Config.loadCost, false);
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Misc_Note_01") + "Overwrite with my current talents.", SENDER_OVERWRITE, id, "Replace " + set->name + " with your current talents, glyphs, and action bars?", 0, false);
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Feather_04") + "Rename.", SENDER_RENAME, id, "Type a new name: 1 to 24 letters, digits, spaces, or - _ ( ) / + . ,", 0, true);
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_ChargeNegative") + "Delete.", SENDER_DELETE, id, "Delete " + set->name + " for good?", 0, false);
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Back to my talent sets", SENDER_PAGE, 0);
-        SendGossipMenuFor(player, NPC_TEXT_TALENTS, creature->GetGUID());
-    }
-
     uint32 FreeSetId(std::vector<SetSummary> const& sets)
     {
         for (uint32 id = 1; id <= MAX_SETS_LIMIT; ++id)
@@ -954,6 +897,22 @@ namespace
                 return true;
         }
         return false;
+    }
+
+    // Tells the player why a typed name cannot be used; true when it can. exceptId: the set being renamed.
+    bool NameAllowed(Player* player, std::vector<SetSummary> const& sets, std::string const& name, uint32 exceptId)
+    {
+        if (!IsValidSetName(name))
+        {
+            Notify(player, "A set name is 1 to 24 letters, digits, spaces, or - _ ( ) / + . ,");
+            return false;
+        }
+        if (NameTaken(sets, name, exceptId))
+        {
+            Notify(player, "You already have a set named " + name + ".");
+            return false;
+        }
+        return true;
     }
 }
 
@@ -997,128 +956,120 @@ namespace TofuTalentSets
         return "talent sets on (" + std::to_string(g_Config.maxSets) + " per character, load " + std::to_string(g_Config.loadCost) + "c, glyphs " + (g_Config.includeGlyphs ? "on" : "off") + ", bars " + (g_Config.includeBars ? "on" : "off") + ", clear own buffs " + (g_Config.clearOwnBuffs ? "on" : "off") + ", " + std::to_string(g_Config.cooldownOnLoad.size()) + " cooldown-on-load spells)";
     }
 
-    void ShowPage(Player* player, Creature* creature)
+    uint32 MaxSets()
     {
-        ClearGossipMenuFor(player);
+        return g_Config.maxSets;
+    }
+
+    uint32 LoadCost()
+    {
+        return g_Config.loadCost;
+    }
+
+    std::vector<Summary> List(Player* player)
+    {
+        std::vector<Summary> list;
+        if (!g_Config.enable || IsBot(player))
+            return list;
+
         uint32 const guid = player->GetGUID().GetCounter();
-        std::vector<SetSummary> const sets = LoadSummaries(guid);
-
-        if (sets.size() < g_Config.maxSets)
-            AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("Spell_ChargePositive") + "Save my current talents as a new set.", SENDER_SAVE_NEW, 0, "Name the new set: 1 to 24 letters, digits, spaces, or - _ ( ) / + . ,", 0, true);
-        else
-            AddGossipItemFor(player, GOSSIP_ICON_CHAT, "You have " + std::to_string(g_Config.maxSets) + " sets, the most you can keep. Overwrite or delete one.", SENDER_PAGE, 0);
-
         uint32 const activeId = ActiveSetId(player);
         bool const activeMatches = activeId && [&]()
         {
             std::optional<SetData> active = LoadSet(guid, activeId, false);
             return active && active->talents == CaptureTalents(player);
         }();
-        for (SetSummary const& set : sets)
-            AddGossipItemFor(player, GOSSIP_ICON_CHAT, Icon("INV_Misc_Book_11") + SetLabel(set, activeMatches && set.id == activeId), SENDER_SET, set.id);
-
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Back to character services", MAIN_SENDER, MAIN_ACTION_BACK);
-        SendGossipMenuFor(player, NPC_TEXT_TALENTS, creature->GetGUID());
+        for (SetSummary const& set : LoadSummaries(guid))
+            list.push_back({ set.id, set.name, set.points, activeMatches && set.id == activeId });
+        return list;
     }
 
-    bool HandleSelect(Player* player, Creature* creature, uint32 sender, uint32 action)
+    bool Describe(Player* player, uint32 id, std::vector<Talent>& talents, std::vector<Glyph>& glyphs)
     {
-        if (sender < SENDER_FIRST || sender > SENDER_LAST)
-            return false;
         if (!g_Config.enable || IsBot(player))
-        {
-            CloseGossipMenuFor(player);
-            return true;
-        }
-
-        uint32 const guid = player->GetGUID().GetCounter();
-        switch (sender)
-        {
-            case SENDER_PAGE:
-                ShowPage(player, creature);
-                break;
-            case SENDER_SET:
-                ShowSetPage(player, creature, action);
-                break;
-            case SENDER_LOAD:
-                LoadSetInto(player, action);
-                ShowPage(player, creature);
-                break;
-            case SENDER_OVERWRITE:
-                if (std::optional<SetData> set = LoadSet(guid, action, false))
-                {
-                    WriteSet(player, action, set->name);
-                    Notify(player, "Saved your current talents as " + set->name + ".");
-                }
-                ShowPage(player, creature);
-                break;
-            case SENDER_DELETE:
-                if (std::optional<SetData> set = LoadSet(guid, action, false))
-                {
-                    DeleteSet(guid, action);
-                    for (uint8 spec = 0; spec < MAX_TALENT_SPECS; ++spec)
-                        if (player->GetPlayerSetting(SETTING_SOURCE, SETTING_ACTIVE_SET + spec).value == action)
-                            player->UpdatePlayerSetting(SETTING_SOURCE, SETTING_ACTIVE_SET + spec, 0);
-                    Notify(player, "Deleted " + set->name + ".");
-                }
-                ShowPage(player, creature);
-                break;
-            default:
-                CloseGossipMenuFor(player);
-                break;
-        }
+            return false;
+        std::optional<SetData> set = LoadSet(player->GetGUID().GetCounter(), id, false);
+        if (!set)
+            return false;
+        for (auto const& [talentId, rank] : set->talents)
+            talents.push_back({ talentId, uint32(rank) + 1 });
+        for (uint32 glyphId : set->glyphs)
+            if (GlyphPropertiesEntry const* glyph = glyphId ? sGlyphPropertiesStore.LookupEntry(glyphId) : nullptr)
+                glyphs.push_back({ glyph->SpellId, glyph->TypeFlags == 0 });
         return true;
     }
 
-    bool HandleCode(Player* player, Creature* creature, uint32 sender, uint32 action, char const* code)
+    void Load(Player* player, uint32 id)
     {
-        if (sender != SENDER_SAVE_NEW && sender != SENDER_RENAME)
-            return false;
+        if (g_Config.enable)
+            LoadSetInto(player, id);
+    }
+
+    void Overwrite(Player* player, uint32 id)
+    {
         if (!g_Config.enable || IsBot(player))
+            return;
+        if (std::optional<SetData> set = LoadSet(player->GetGUID().GetCounter(), id, false))
         {
-            CloseGossipMenuFor(player);
-            return true;
+            WriteSet(player, id, set->name);
+            Notify(player, "Saved your current talents as " + set->name + ".");
         }
+        else
+            Notify(player, "That talent set no longer exists.");
+    }
 
+    void Delete(Player* player, uint32 id)
+    {
+        if (!g_Config.enable || IsBot(player))
+            return;
         uint32 const guid = player->GetGUID().GetCounter();
-        std::string const name = Trim(code);
-        if (!IsValidSetName(name))
+        std::optional<SetData> set = LoadSet(guid, id, false);
+        if (!set)
         {
-            Notify(player, "A set name is 1 to 24 letters, digits, spaces, or - _ ( ) / + . ,");
-            ShowPage(player, creature);
-            return true;
+            Notify(player, "That talent set no longer exists.");
+            return;
         }
+        DeleteSet(guid, id);
+        for (uint8 spec = 0; spec < MAX_TALENT_SPECS; ++spec)
+            if (player->GetPlayerSetting(SETTING_SOURCE, SETTING_ACTIVE_SET + spec).value == id)
+                player->UpdatePlayerSetting(SETTING_SOURCE, SETTING_ACTIVE_SET + spec, 0);
+        Notify(player, "Deleted " + set->name + ".");
+    }
 
-        std::vector<SetSummary> const sets = LoadSummaries(guid);
-        if (NameTaken(sets, name, sender == SENDER_RENAME ? action : 0))
+    void SaveNew(Player* player, std::string const& typed)
+    {
+        if (!g_Config.enable || IsBot(player))
+            return;
+        std::string const name = Trim(typed);
+        std::vector<SetSummary> const sets = LoadSummaries(player->GetGUID().GetCounter());
+        if (!NameAllowed(player, sets, name, 0))
+            return;
+        uint32 const id = sets.size() < g_Config.maxSets ? FreeSetId(sets) : 0;
+        if (!id)
         {
-            Notify(player, "You already have a set named " + name + ".");
-            ShowPage(player, creature);
-            return true;
+            Notify(player, "You have " + std::to_string(g_Config.maxSets) + " sets, the most you can keep. Overwrite or delete one.");
+            return;
         }
+        WriteSet(player, id, name);
+        Notify(player, "Saved your current talents as " + name + ".");
+    }
 
-        if (sender == SENDER_SAVE_NEW)
+    void Rename(Player* player, uint32 id, std::string const& typed)
+    {
+        if (!g_Config.enable || IsBot(player))
+            return;
+        uint32 const guid = player->GetGUID().GetCounter();
+        std::string const name = Trim(typed);
+        if (!NameAllowed(player, LoadSummaries(guid), name, id))
+            return;
+        std::optional<SetData> set = LoadSet(guid, id, false);
+        if (!set)
         {
-            uint32 const id = sets.size() < g_Config.maxSets ? FreeSetId(sets) : 0;
-            if (!id)
-            {
-                Notify(player, "You have " + std::to_string(g_Config.maxSets) + " sets, the most you can keep. Overwrite or delete one.");
-                ShowPage(player, creature);
-                return true;
-            }
-            WriteSet(player, id, name);
-            Notify(player, "Saved your current talents as " + name + ".");
-            ShowPage(player, creature);
-            return true;
+            Notify(player, "That talent set no longer exists.");
+            return;
         }
-
-        if (std::optional<SetData> set = LoadSet(guid, action, false))
-        {
-            CharacterDatabase.DirectExecute("UPDATE tofu_talent_set SET name = '{}' WHERE guid = {} AND set_id = {}", name, guid, action);
-            Notify(player, "Renamed " + set->name + " to " + name + ".");
-        }
-        ShowPage(player, creature);
-        return true;
+        CharacterDatabase.DirectExecute("UPDATE tofu_talent_set SET name = '{}' WHERE guid = {} AND set_id = {}", name, guid, id);
+        Notify(player, "Renamed " + set->name + " to " + name + ".");
     }
 }
 

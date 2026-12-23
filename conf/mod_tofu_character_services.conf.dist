@@ -4,14 +4,10 @@
 # mod-tofu-character-services
 ########################################
 #
-# Archivist Ellery Ashby <Character Services> (creature 900042, place with .npc add 900042): arrange the account's
-# characters, change name, change race, change faction, migrate to another account, leave combat, refresh all cooldowns, and
-# saved talent sets, the character shelf, plus menus for the player commands of
-# mod-autonomous-altbots (.autoalt), mod-aoe-loot (.aoeloot), and mod-individual-xp (.xp), each with its own key
-# below. Bots never get these services.
+# The services behind the Journal's Character Services page (Server tab; mod-forever-journal, src/JournalTofuServices.cpp): Unstuck, leave combat, refresh cooldowns, name, race, and faction change, migrate to another account, the character list's order and shelf, saved talent sets, and buttons for the player commands of mod-aoe-loot (.aoeloot), mod-individual-xp (.xp), and mod-realm-first-titles (.realmfirst), each with its own key below. Bots never get these services. Archivist Ellery Ashby <Retired Archivist> (creature 900042) only tells players where the page is.
 #
 #    TofuCharServices.Enable
-#        Description: Turn the module on. While off, the NPC only says goodbye and .charorder is refused.
+#        Description: Turn the module on. While off, the Journal page says the services are closed and .charorder is refused.
 #        Default:     0 - Off
 #                     1 - On
 
@@ -22,7 +18,7 @@ TofuCharServices.Enable = 0
 #                     While on, ".char" stops working as an abbreviation of ".character" (it matches both commands);
 #                     type ".chara" or the full name.
 #        Default:     1 - On
-#                     0 - Off (only the NPC)
+#                     0 - Off (only the Journal)
 
 TofuCharServices.OrderCommand = 1
 
@@ -37,8 +33,41 @@ TofuCharServices.RenameCost = 0
 TofuCharServices.RaceChangeCost = 0
 TofuCharServices.FactionChangeCost = 0
 
+#    TofuCharServices.Unstuck.Enable
+#        Description: Offer Unstuck, in any state: alive, in combat, dead, or a ghost. It goes where the client's own stuck help goes: a dead character to its graveyard (and back to life there), a living one to its Hearthstone's inn while the Hearthstone is ready, else 5 yards away. The player arrives with Unstuck.HealthPct health and mana and Resurrection Sickness. Refused on a flight path and for a dead Hardcore character (mod-challenge-modes).
+#        Default:     0 - Off
+#                     1 - On
+
+TofuCharServices.Unstuck.Enable = 0
+
+#    TofuCharServices.Unstuck.Cooldown
+#        Description: Seconds between uses, for each character. It counts while logged out.
+#        Default:     3600 - 1 hour (the Journal's text says "Once per hour")
+
+TofuCharServices.Unstuck.Cooldown = 3600
+
+#    TofuCharServices.Unstuck.HealthPct
+#        Description: Percent of health and mana left after Unstuck (1 to 100).
+#        Default:     10
+
+TofuCharServices.Unstuck.HealthPct = 10
+
+#    TofuCharServices.Unstuck.AlwaysInn
+#        Description: Send a living character to its inn even while the Hearthstone is on cooldown, in place of the 5 yard nudge.
+#        Default:     0 - Off
+#                     1 - On
+
+TofuCharServices.Unstuck.AlwaysInn = 0
+
+#    TofuCharServices.Unstuck.InPvp
+#        Description: Allow Unstuck in battlegrounds, in arenas, and during duels.
+#        Default:     0 - Off
+#                     1 - On
+
+TofuCharServices.Unstuck.InPvp = 0
+
 #    TofuCharServices.LeaveCombat.Enable
-#        Description: Offer "Leave combat" while the player is in combat. Refused inside instances (dungeons, raids,
+#        Description: Offer Leave Combat while the player is in combat. Refused inside instances (dungeons, raids,
 #                     battlegrounds, arenas) and while a living attacker is within LeaveCombat.Range yards.
 #        Default:     1 - On
 #                     0 - Off
@@ -51,14 +80,26 @@ TofuCharServices.LeaveCombat.Enable = 1
 
 TofuCharServices.LeaveCombat.Range = 50
 
+#    TofuCharServices.LeaveCombat.Cooldown
+#        Description: Seconds between uses, for each character. It counts while logged out.
+#        Default:     600 - 10 minutes (the Journal's text says "Once every 10 minutes")
+
+TofuCharServices.LeaveCombat.Cooldown = 600
+
 #    TofuCharServices.ResetCooldowns.Enable
-#        Description: Offer "Refresh all cooldowns" while the player is out of combat: clears every spell and item
+#        Description: Offer Refresh Cooldowns while the player is out of combat and in one of ResetCooldowns.Zones: clears every spell and item
 #                     cooldown (Hearthstone, trinkets, and potions included) and the active pet's. Refused inside
 #                     instances (dungeons, raids, battlegrounds, arenas). Debuffs such as Forbearance and Sated stay.
 #        Default:     0 - Off
 #                     1 - On
 
 TofuCharServices.ResetCooldowns.Enable = 0
+
+#    TofuCharServices.ResetCooldowns.Zones
+#        Description: Zone IDs, separated by spaces, where cooldowns can be refreshed: 1519 Stormwind City, 1537 Ironforge, 1657 Darnassus, 3557 The Exodar, 1637 Orgrimmar, 1638 Thunder Bluff, 1497 Undercity, 3487 Silvermoon City, 3703 Shattrath City, 4395 Dalaran, and 876 GM Island.
+#        Default:     "1519 1537 1657 3557 1637 1638 1497 3487 3703 4395 876"
+
+TofuCharServices.ResetCooldowns.Zones = "1519 1537 1657 3557 1637 1638 1497 3487 3703 4395 876"
 
 #    TofuCharServices.ResetCooldowns.Cost
 #        Description: Price in copper (10000 = 1 gold) for each refresh. 0 is free.
@@ -67,25 +108,14 @@ TofuCharServices.ResetCooldowns.Enable = 0
 TofuCharServices.ResetCooldowns.Cost = 0
 
 #    TofuCharServices.AutoAlt.Enable
-#        Description: Show "Manage autonomous alts": the account's other characters marked on or off, each with Turn on,
-#                     Turn off, and Show status, which run .autoalt start, stop, and status for that character.
-#                     Needs mod-autonomous-altbots in the build (the menu reads its character_settings rows).
+#        Description: Tell the Journal that autonomous alts are offered. Its Autonomous Alts view is a preview for now: it lists them and its buttons do nothing. Players use .autoalt until it is finished.
 #        Default:     0 - Off
 #                     1 - On
 
 TofuCharServices.AutoAlt.Enable = 0
 
-#    TofuCharServices.AutoAlt.Parties
-#        Description: Also show "Alt parties": create, join, add, remove, disband, and list (.autoalt party ...).
-#                     Needs AutoAlt.Enable = 1, and AutonomousAltBots.Party.Enable = 1 in mod_autonomous_altbots.conf
-#                     (the menu reads tofu_autoalt_party and tofu_autoalt_party_member).
-#        Default:     0 - Off
-#                     1 - On
-
-TofuCharServices.AutoAlt.Parties = 0
-
 #    TofuCharServices.AoeLoot.Enable
-#        Description: Show "Toggle AoE loot: ON/OFF" (.aoeloot on, .aoeloot off; mod-aoe-loot). The state shown is the
+#        Description: Offer the AoE Loot switch (.aoeloot on, .aoeloot off; mod-aoe-loot). The state shown is the
 #                     player setting mod-aoe-loot index 0 that the Tofu mod-aoe-loot fork keeps, so it needs that fork.
 #        Default:     0 - Off
 #                     1 - On
@@ -93,8 +123,7 @@ TofuCharServices.AutoAlt.Parties = 0
 TofuCharServices.AoeLoot.Enable = 0
 
 #    TofuCharServices.Xp.Enable
-#        Description: Show "Change EXP rate": show my rate (.xp view), a custom rate from 1 to 20 (.xp set), and reset back
-#                     to 1 (.xp default; mod-individual-xp). That module still applies IndividualXp.MaxXPRate and its
+#        Description: Offer the Experience Rate slider (.xp set) and its Reset (.xp default; mod-individual-xp). That module still applies IndividualXp.MaxXPRate and its
 #                     challenge locks.
 #        Default:     0 - Off
 #                     1 - On
@@ -102,7 +131,7 @@ TofuCharServices.AoeLoot.Enable = 0
 TofuCharServices.Xp.Enable = 0
 
 #    TofuCharServices.RealmFirst.Enable
-#        Description: Show "Toggle Realm-First eligibility: ON/OFF", which runs .realmfirst optout on or
+#        Description: Offer the Realm Firsts switch, which runs .realmfirst optout on or
 #                     off for the current character and then shows the new state on screen (Tofu fork of mod-realm-first-titles). That module must also have
 #                     RealmFirstTitles.AllowPlayerOptOut = 1, or the command answers that opting out is turned off.
 #        Default:     0 - Off
@@ -111,7 +140,7 @@ TofuCharServices.Xp.Enable = 0
 TofuCharServices.RealmFirst.Enable = 0
 
 #    TofuCharServices.Migrate.Enable
-#        Description: Offer "Migrate to new account": after a warning page and a typed account name, moves the
+#        Description: Offer Move to Another Account: after a warning and a typed account name, moves the
 #                     character to that account for good and returns the player to the character screen. Refused for
 #                     a missing, own, bot, or full account, a death knight past HeroicCharactersPerRealm, in combat,
 #                     in a battleground or arena, and while a name, race, or faction change is waiting.
@@ -128,9 +157,9 @@ TofuCharServices.Migrate.Enable = 0
 TofuCharServices.Migrate.ExcludedAccountPrefix = "RND"
 
 #    TofuCharServices.Shelf.Enable
-#        Description: Offer "Character shelf": the character list shows at most Shelf.MaxActive characters and the
+#        Description: Offer the character shelf: the character list shows at most Shelf.MaxActive characters and the
 #                     rest wait on a shelf, on the same account; the player shelves, takes back, or swaps characters
-#                     here. When more reach the list (created, migrated in, restored), the one played longest ago is
+#                     in the Journal. When more reach the list (created, migrated in, restored), the one played longest ago is
 #                     shelved by itself and the next login names it. Needs core patch 0007 with
 #                     Tofu.CharacterShelf.EnumHooks = 1 in worldserver.conf (else it stays off, with a startup
 #                     warning), and CharactersPerRealm, CharactersPerAccount, and HeroicCharactersPerRealm raised (up
@@ -148,7 +177,7 @@ TofuCharServices.Shelf.Enable = 0
 TofuCharServices.Shelf.MaxActive = 9
 
 #    TofuCharServices.TalentSets.Enable
-#        Description: Offer "Manage my talents": save the active spec as a named set (talents, glyphs, the 144 action
+#        Description: Offer talent sets: save the active spec as a named set (talents, glyphs, the 144 action
 #                     buttons, and the talents and action bar of the hunter pet that is out), then load, overwrite,
 #                     rename, or delete sets. Loading rebuilds the active spec from the set at no reset cost; the
 #                     other dual spec is not touched. Refused for bots, when dead, in combat, in a duel, in a

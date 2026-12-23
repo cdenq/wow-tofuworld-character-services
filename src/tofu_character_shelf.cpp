@@ -19,35 +19,21 @@
 #include "CharacterPackets.h"
 #include "Chat.h"
 #include "Config.h"
-#include "Creature.h"
 #include "DBCStores.h"
 #include "DatabaseEnv.h"
 #include "GameTime.h"
 #include "Log.h"
 #include "Player.h"
 #include "ScriptMgr.h"
-#include "ScriptedGossip.h"
 #include "WorldSession.h"
 
 #include <algorithm>
 #include <mutex>
-#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
 namespace
 {
-    constexpr uint32 NPC_TEXT_SHELF = 900085;
-
-    constexpr uint32 SENDER_PAGE = 0x54430060;         // action 0: the shelf page
-    constexpr uint32 SENDER_SHELVE_LIST = 0x54430061;  // action 0: the active characters, to put one on the shelf
-    constexpr uint32 SENDER_SHELVE = 0x54430062;       // action = character GUID
-    constexpr uint32 SENDER_TAKE_LIST = 0x54430063;    // action = page of the shelved list
-    constexpr uint32 SENDER_TAKE = 0x54430064;         // action = shelved character GUID
-    constexpr uint32 SENDER_SWAP = 0x54430065;         // action = active character GUID; the shelved one from g_SwapFor
-
-    constexpr std::size_t PER_PAGE = 20;
-
     struct Config
     {
         bool enable = false;      // TofuCharServices.Shelf.Enable
@@ -57,11 +43,9 @@ namespace
 
     Config g_Config;
 
-    // Shelved character GUIDs. The hooks run on the world thread, gossip on map threads.
+    // Shelved character GUIDs. The hooks and the Journal page run on the world thread, character deletes and logins may not.
     std::mutex g_Mutex;
     std::unordered_set<uint32> g_Shelved;
-    // The shelved character each player is swapping in (player GUID counter -> shelved GUID).
-    std::unordered_map<uint32, uint32> g_SwapFor;
 
     bool On()
     {
@@ -114,7 +98,7 @@ namespace
         return list;
     }
 
-    void Shelve(uint32 guid, bool notice)
+    void PutOnShelf(uint32 guid, bool notice)
     {
         {
             std::lock_guard<std::mutex> lock(g_Mutex);
@@ -124,7 +108,7 @@ namespace
             "ON DUPLICATE KEY UPDATE shelved_at = VALUES(shelved_at), notice = VALUES(notice)", guid, uint32(GameTime::GetGameTime().count()), notice ? 1 : 0);
     }
 
-    void Unshelve(uint32 guid)
+    void TakeOffShelf(uint32 guid)
     {
         {
             std::lock_guard<std::mutex> lock(g_Mutex);
@@ -167,25 +151,16 @@ namespace
             });
             for (std::size_t i = 0; i < active.size() - g_Config.maxActive && i < candidates.size(); ++i)
             {
-                Shelve(candidates[i]->guid, true);
+                PutOnShelf(candidates[i]->guid, true);
                 LOG_INFO("module", "mod-tofu-character-services: shelf: {} (guid {}, account {}) went to the shelf to keep {} characters on the list.", candidates[i]->name, candidates[i]->guid, accountId, g_Config.maxActive);
             }
         }
         else if (active.empty() && !shelved.empty())
         {
             Entry const* last = *std::max_element(shelved.begin(), shelved.end(), older);
-            Unshelve(last->guid);
+            TakeOffShelf(last->guid);
             LOG_INFO("module", "mod-tofu-character-services: shelf: {} (guid {}, account {}) came back from the shelf: the list was empty.", last->name, last->guid, accountId);
         }
-    }
-
-    std::string Describe(Entry const& e)
-    {
-        std::string text = e.name + " - Level " + std::to_string(e.level);
-        if (ChrClassesEntry const* cls = sChrClassesStore.LookupEntry(e.cls))
-            if (cls->name[0] && *cls->name[0])
-                text += std::string(" ") + cls->name[0];
-        return text;
     }
 
     void Notify(Player* player, std::string const& text)
@@ -232,159 +207,6 @@ namespace
         return std::count_if(list.begin(), list.end(), [](Entry const& e) { return !e.shelved; });
     }
 
-    void ShowShelveList(Player* player, Creature* creature)
-    {
-        std::vector<Entry> list = LoadAccount(player->GetSession()->GetAccountId());
-        uint32 const me = player->GetGUID().GetCounter();
-        ClearGossipMenuFor(player);
-        for (Entry const& e : list)
-        {
-            if (e.shelved)
-                continue;
-            std::string popup = "Put " + e.name + " on the shelf? It leaves your character list until you take it off the shelf here.";
-            if (e.guid == me)
-                popup += " You will return to the character screen.";
-            AddGossipItemFor(player, GOSSIP_ICON_CHAT, Describe(e) + (e.guid == me ? " (you)" : ""), SENDER_SHELVE, e.guid, popup, 0, false);
-        }
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Back", SENDER_PAGE, 0);
-        SendGossipMenuFor(player, NPC_TEXT_SHELF, creature->GetGUID());
-    }
-
-    void ShowTakeList(Player* player, Creature* creature, uint32 page)
-    {
-        std::vector<Entry> list = LoadAccount(player->GetSession()->GetAccountId());
-        std::vector<Entry const*> shelved;
-        for (Entry const& e : list)
-            if (e.shelved)
-                shelved.push_back(&e);
-        std::sort(shelved.begin(), shelved.end(), [](Entry const* a, Entry const* b) { return a->name < b->name; });
-
-        std::size_t const pages = std::max<std::size_t>(1, (shelved.size() + PER_PAGE - 1) / PER_PAGE);
-        page = std::min<uint32>(page, uint32(pages - 1));
-        bool const full = CountActive(list) >= g_Config.maxActive;
-
-        ClearGossipMenuFor(player);
-        for (std::size_t i = page * PER_PAGE; i < shelved.size() && i < (page + 1) * PER_PAGE; ++i)
-            AddGossipItemFor(player, GOSSIP_ICON_CHAT, Describe(*shelved[i]) + (full ? " (swap)" : ""), SENDER_TAKE, shelved[i]->guid);
-        if (page > 0)
-            AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Previous page", SENDER_TAKE_LIST, page - 1);
-        if (page + 1 < pages)
-            AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Next page (" + std::to_string(page + 2) + " of " + std::to_string(pages) + ")", SENDER_TAKE_LIST, page + 1);
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Back", SENDER_PAGE, 0);
-        SendGossipMenuFor(player, NPC_TEXT_SHELF, creature->GetGUID());
-    }
-
-    // The list is full: pick the active character that goes to the shelf in its place.
-    void ShowSwapList(Player* player, Creature* creature, Entry const& incoming, std::vector<Entry> const& list)
-    {
-        {
-            std::lock_guard<std::mutex> lock(g_Mutex);
-            g_SwapFor[player->GetGUID().GetCounter()] = incoming.guid;
-        }
-        uint32 const me = player->GetGUID().GetCounter();
-        ClearGossipMenuFor(player);
-        for (Entry const& e : list)
-        {
-            if (e.shelved)
-                continue;
-            std::string popup = "Put " + e.name + " on the shelf and take " + incoming.name + " off it?";
-            if (e.guid == me)
-                popup += " You will return to the character screen.";
-            AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Shelve " + Describe(e) + (e.guid == me ? " (you)" : ""), SENDER_SWAP, e.guid, popup, 0, false);
-        }
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Back", SENDER_TAKE_LIST, 0);
-        SendGossipMenuFor(player, NPC_TEXT_SHELF, creature->GetGUID());
-    }
-
-    void DoShelve(Player* player, uint32 guid)
-    {
-        CloseGossipMenuFor(player);
-        uint32 const accountId = player->GetSession()->GetAccountId();
-        std::vector<Entry> list = LoadAccount(accountId);
-        Entry const* e = Find(list, guid);
-        if (!e || e->shelved)
-        {
-            Notify(player, "That character is not on your character list.");
-            return;
-        }
-        if (CountActive(list) <= 1)
-        {
-            Notify(player, "Your character list cannot be empty.");
-            return;
-        }
-        bool const me = guid == player->GetGUID().GetCounter();
-        std::string reason;
-        if (me && CannotLeave(player, reason))
-        {
-            Notify(player, reason);
-            return;
-        }
-        Shelve(guid, false);
-        LOG_INFO("module", "mod-tofu-character-services: shelf: {} put {} (guid {}, account {}) on the shelf.", player->GetName(), e->name, guid, accountId);
-        Notify(player, e->name + " is on the shelf.");
-        if (me)
-            SendToCharacterScreen(player);
-    }
-
-    void DoTake(Player* player, Creature* creature, uint32 guid)
-    {
-        uint32 const accountId = player->GetSession()->GetAccountId();
-        std::vector<Entry> list = LoadAccount(accountId);
-        Entry const* e = Find(list, guid);
-        if (!e || !e->shelved)
-        {
-            CloseGossipMenuFor(player);
-            Notify(player, "That character is not on your shelf.");
-            return;
-        }
-        if (CountActive(list) >= g_Config.maxActive)
-        {
-            ShowSwapList(player, creature, *e, list);
-            return;
-        }
-        CloseGossipMenuFor(player);
-        Unshelve(guid);
-        LOG_INFO("module", "mod-tofu-character-services: shelf: {} took {} (guid {}, account {}) off the shelf.", player->GetName(), e->name, guid, accountId);
-        Notify(player, e->name + " is back on your character list.");
-    }
-
-    void DoSwap(Player* player, uint32 outgoing)
-    {
-        CloseGossipMenuFor(player);
-        uint32 incoming = 0;
-        {
-            std::lock_guard<std::mutex> lock(g_Mutex);
-            auto itr = g_SwapFor.find(player->GetGUID().GetCounter());
-            if (itr != g_SwapFor.end())
-            {
-                incoming = itr->second;
-                g_SwapFor.erase(itr);
-            }
-        }
-        uint32 const accountId = player->GetSession()->GetAccountId();
-        std::vector<Entry> list = LoadAccount(accountId);
-        Entry const* in = Find(list, incoming);
-        Entry const* out = Find(list, outgoing);
-        if (!in || !in->shelved || !out || out->shelved)
-        {
-            Notify(player, "Those characters cannot be swapped now. Open the shelf again.");
-            return;
-        }
-        bool const me = outgoing == player->GetGUID().GetCounter();
-        std::string reason;
-        if (me && CannotLeave(player, reason))
-        {
-            Notify(player, reason);
-            return;
-        }
-        Shelve(outgoing, false);
-        Unshelve(incoming);
-        LOG_INFO("module", "mod-tofu-character-services: shelf: {} swapped {} (guid {}) onto the shelf for {} (guid {}), account {}.", player->GetName(), out->name, outgoing, in->name, incoming, accountId);
-        Notify(player, out->name + " is on the shelf and " + in->name + " is back on your character list.");
-        if (me)
-            SendToCharacterScreen(player);
-    }
-
     class TofuCharacterShelfAccountScript : public AccountScript
     {
     public:
@@ -423,7 +245,7 @@ namespace
             do
             {
                 Field* f = result->Fetch();
-                handler.SendSysMessage("|cffffd200" + f[1].Get<std::string>() + " went to your character shelf to keep " + std::to_string(g_Config.maxActive) + " characters on your list. Archivist Ellery Ashby can bring it back.|r");
+                handler.SendSysMessage("|cffffd200" + f[1].Get<std::string>() + " went to your character shelf to keep " + std::to_string(g_Config.maxActive) + " characters on your list. Bring it back in the Journal: Server, Character Services, My Characters.|r");
                 CharacterDatabase.Execute("UPDATE tofu_character_shelf SET notice = 0 WHERE guid = {}", uint32(f[0].Get<uint64>()));
             } while (result->NextRow());
         }
@@ -486,47 +308,95 @@ std::string TofuCharacterShelf::StatusText()
     return "shelf on, " + std::to_string(g_Config.maxActive) + " on the list";
 }
 
-void TofuCharacterShelf::ShowPage(Player* player, Creature* creature)
+uint32 TofuCharacterShelf::MaxActive()
 {
-    if (!On())
-    {
-        CloseGossipMenuFor(player);
-        return;
-    }
-    std::vector<Entry> list = LoadAccount(player->GetSession()->GetAccountId());
-    std::size_t const active = CountActive(list);
-    std::size_t const shelved = list.size() - active;
-
-    ClearGossipMenuFor(player);
-    if (active > 1)
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Put a character on the shelf (" + std::to_string(active) + " of " + std::to_string(g_Config.maxActive) + " on your list).", SENDER_SHELVE_LIST, 0);
-    if (shelved)
-        AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Take a character off the shelf (" + std::to_string(shelved) + " on the shelf).", SENDER_TAKE_LIST, 0);
-    AddGossipItemFor(player, GOSSIP_ICON_CHAT, "Back to character services", MAIN_SENDER, MAIN_ACTION_BACK);
-    SendGossipMenuFor(player, NPC_TEXT_SHELF, creature->GetGUID());
+    return g_Config.maxActive;
 }
 
-bool TofuCharacterShelf::HandleSelect(Player* player, Creature* creature, uint32 sender, uint32 action)
+bool TofuCharacterShelf::OnShelf(uint32 guid)
 {
-    if (sender < SENDER_FIRST || sender > SENDER_LAST)
-        return false;
-    if (!On() || !player || !creature || player->GetSession()->IsHeadless())
+    return On() && IsShelved(guid);
+}
+
+void TofuCharacterShelf::Shelve(Player* player, uint32 guid)
+{
+    if (!On())
+        return;
+    uint32 const accountId = player->GetSession()->GetAccountId();
+    std::vector<Entry> list = LoadAccount(accountId);
+    Entry const* e = Find(list, guid);
+    if (!e || e->shelved)
     {
-        if (player)
-            CloseGossipMenuFor(player);
-        return true;
+        Notify(player, "That character is not on your character list.");
+        return;
     }
-    switch (sender)
+    if (CountActive(list) <= 1)
     {
-        case SENDER_PAGE: ShowPage(player, creature); break;
-        case SENDER_SHELVE_LIST: ShowShelveList(player, creature); break;
-        case SENDER_SHELVE: DoShelve(player, action); break;
-        case SENDER_TAKE_LIST: ShowTakeList(player, creature, action); break;
-        case SENDER_TAKE: DoTake(player, creature, action); break;
-        case SENDER_SWAP: DoSwap(player, action); break;
-        default: CloseGossipMenuFor(player); break;
+        Notify(player, "Your character list cannot be empty.");
+        return;
     }
-    return true;
+    bool const me = guid == player->GetGUID().GetCounter();
+    std::string reason;
+    if (me && CannotLeave(player, reason))
+    {
+        Notify(player, reason);
+        return;
+    }
+    PutOnShelf(guid, false);
+    LOG_INFO("module", "mod-tofu-character-services: shelf: {} put {} (guid {}, account {}) on the shelf.", player->GetName(), e->name, guid, accountId);
+    Notify(player, e->name + " is on the shelf.");
+    if (me)
+        SendToCharacterScreen(player);
+}
+
+void TofuCharacterShelf::Take(Player* player, uint32 guid)
+{
+    if (!On())
+        return;
+    uint32 const accountId = player->GetSession()->GetAccountId();
+    std::vector<Entry> list = LoadAccount(accountId);
+    Entry const* e = Find(list, guid);
+    if (!e || !e->shelved)
+    {
+        Notify(player, "That character is not on your shelf.");
+        return;
+    }
+    if (CountActive(list) >= g_Config.maxActive)
+    {
+        Notify(player, "Your character list is full. Swap " + e->name + " with a character on it.");
+        return;
+    }
+    TakeOffShelf(guid);
+    LOG_INFO("module", "mod-tofu-character-services: shelf: {} took {} (guid {}, account {}) off the shelf.", player->GetName(), e->name, guid, accountId);
+    Notify(player, e->name + " is back on your character list.");
+}
+
+void TofuCharacterShelf::Swap(Player* player, uint32 incoming, uint32 outgoing)
+{
+    if (!On())
+        return;
+    uint32 const accountId = player->GetSession()->GetAccountId();
+    std::vector<Entry> list = LoadAccount(accountId);
+    Entry const* in = Find(list, incoming);
+    Entry const* out = Find(list, outgoing);
+    if (!in || !in->shelved || !out || out->shelved)
+    {
+        Notify(player, "Those characters cannot be swapped now.");
+        return;
+    }
+    bool const me = outgoing == player->GetGUID().GetCounter();
+    std::string reason;
+    if (me && CannotLeave(player, reason))
+    {
+        Notify(player, reason);
+        return;
+    }
+    PutOnShelf(outgoing, false);
+    TakeOffShelf(incoming);
+    LOG_INFO("module", "mod-tofu-character-services: shelf: {} swapped {} (guid {}) onto the shelf for {} (guid {}), account {}.", player->GetName(), out->name, outgoing, in->name, incoming, accountId);
+    Notify(player, out->name + " is on the shelf and " + in->name + " is back on your character list.");
+    if (me)
+        SendToCharacterScreen(player);
 }
 
 void TofuCharacterShelf::AddScripts()
