@@ -1320,5 +1320,6 @@ void AddSC_mod_tofu_character_services()
     new TofuCharServicesPlayerScript();
     new TofuCharServicesWorldScript();
     TofuTalentSets::AddScripts();
+    TofuUnstuck::AddScripts();
     TofuCharacterShelf::AddScripts();
 }

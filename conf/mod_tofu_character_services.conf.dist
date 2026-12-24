@@ -34,7 +34,7 @@ TofuCharServices.RaceChangeCost = 0
 TofuCharServices.FactionChangeCost = 0
 
 #    TofuCharServices.Unstuck.Enable
-#        Description: Offer Unstuck, in any state: alive, in combat, dead, or a ghost. It goes where the client's own stuck help goes: a dead character to its graveyard (and back to life there), a living one to its Hearthstone's inn while the Hearthstone is ready, else 5 yards away. The player arrives with Unstuck.HealthPct health and mana and Resurrection Sickness. Refused on a flight path and for a dead Hardcore character (mod-challenge-modes).
+#        Description: Offer Unstuck, in any state: alive, in combat, dead, or a ghost. It is a 10 second cast (the stock Stuck spell, 7355) that moving, an interrupt, or a direct hit stops; the cooldown starts only when it finishes. It goes where the client's own stuck help goes: a dead character to its graveyard (and back to life there), a living one to its Hearthstone's inn while the Hearthstone is ready, else 5 yards away. The player arrives with Unstuck.HealthPct health and mana and Resurrection Sickness. Refused on a flight path and for a dead Hardcore character (mod-challenge-modes).
 #        Default:     0 - Off
 #                     1 - On
 
@@ -60,7 +60,7 @@ TofuCharServices.Unstuck.HealthPct = 10
 TofuCharServices.Unstuck.AlwaysInn = 0
 
 #    TofuCharServices.Unstuck.InPvp
-#        Description: Allow Unstuck in battlegrounds, in arenas, and during duels.
+#        Description: Allow Unstuck in battlegrounds, in arenas (living characters only), and during duels.
 #        Default:     0 - Off
 #                     1 - On
 

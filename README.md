@@ -6,7 +6,7 @@ Archivist Ellery Ashby (creature 900042), who used to offer all of this as gossi
 
 The services:
 
-1. **Unstuck**: works alive, in combat, dead, or as a ghost, once an hour. It goes where the stock stuck help goes (`Spell::EffectStuck`): a dead character to its graveyard, brought back to life there; a living one to its inn while the Hearthstone is ready, else 5 yards away (`Unstuck.AlwaysInn = 1`: always the inn). The player arrives at 10% health and mana with Resurrection Sickness. Refused on a flight path, in battlegrounds, arenas, and duels (unless `Unstuck.InPvp = 1`), and for a dead Hardcore character.
+1. **Unstuck**: works alive, in combat, dead, or as a ghost, once an hour. It is a 10 second cast (the stock Stuck spell, 7355) that moving, an interrupt, or a direct hit stops, and the hour starts only when it finishes. It goes where the stock stuck help goes (`Spell::EffectStuck`): a dead character to its graveyard, brought back to life there; a living one to its inn while the Hearthstone is ready, else 5 yards away (`Unstuck.AlwaysInn = 1`: always the inn). The player arrives at 10% health and mana with Resurrection Sickness. Refused on a flight path, in battlegrounds, arenas, and duels (unless `Unstuck.InPvp = 1`), for a dead character in an arena, and for a dead Hardcore character.
 2. **Leave Combat**: only while in combat, once every 10 minutes. Refused inside dungeons, raids, battlegrounds, and arenas, and while anything alive is attacking the player nearby.
 3. **Refresh Cooldowns**: only outside of combat and in a capital city or on GM Island (`ResetCooldowns.Zones`). Clears every spell and item cooldown (Hearthstone, trinkets, and potions included) and the active pet's; never an alt's or a bot's. Debuffs such as Forbearance, Sated, Exhaustion, Hypothermia, and Weakened Soul stay.
 4. **Change Name, Change Race, and Change Faction**: the client asks at the character screen after the player logs out. For a faction change the mailbox must be empty and there must be no auctions or bids.
@@ -48,7 +48,7 @@ While a name, race, or faction change is waiting, the page shows **Cancel Change
 3. Copy `conf/mod_tofu_character_services.conf.dist` to `configs/modules/mod_tofu_character_services.conf` and set `TofuCharServices.Enable = 1`.
 4. Start the worldserver (the updater applies `data/sql/db-world/updates/*.sql` and `data/sql/db-characters/*.sql`).
 
-Removing it: take the folder out of the build, rebuild, then run `sql-revert/db-world/revert_tofu_character_services_2026_11_22_00_archivist.sql` and `sql-revert/db-characters/revert_tofu_character_services_2026_12_17_00_talent_sets.sql` (drops every saved talent set) by hand. Saved character orders stay; the core keeps honoring them.
+Removing it: take the folder out of the build, rebuild, then run `sql-revert/db-world/revert_tofu_character_services_2026_11_22_00_archivist.sql`, `sql-revert/db-world/revert_tofu_character_services_2026_12_24_00_unstuck.sql`, and `sql-revert/db-characters/revert_tofu_character_services_2026_12_17_00_talent_sets.sql` (drops every saved talent set) by hand. Saved character orders stay; the core keeps honoring them.
 
 ## Notes
 
