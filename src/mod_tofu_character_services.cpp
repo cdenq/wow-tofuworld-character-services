@@ -821,7 +821,8 @@ namespace
     std::string XpRateRefusal(Player* player)
     {
         if (OnChallenge(player, ONE_RATE_SETTING_INDEX))
-            return "Turned off by your One Rate challenge, which keeps you at 1x until level 80.";
+            // Still on at level 80: a full run (mod-challenge-modes), which ends when the final raid is beaten.
+            return std::string("Turned off by your One Rate challenge, which keeps you at 1x ") + (player->GetLevel() >= 80 ? "until you beat the final raid." : "until level 80 (on a full run, until you beat the final raid).");
         if (XpPaused(player))
             return "Your experience is paused. Resume it to change the rate.";
         return "";
