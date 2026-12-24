@@ -802,8 +802,79 @@ namespace
     };
     constexpr char XP_RATE_KEY[] = "TofuCharServicesXpRate";
 
+    // mod-challenge-modes keeps its challenges as player settings. These make a challenge character, which cannot pause its experience; Progression (10) does not. One Rate alone also locks the rate (mod-individual-xp, IndividualXp.Tofu.OneRateIndex).
+    constexpr char CHALLENGE_SETTING_SOURCE[] = "mod-challenge-modes";
+    constexpr uint8 ONE_RATE_SETTING_INDEX = 9;
+    constexpr std::pair<uint8, char const*> CHALLENGES[] = { { 0, "Hardcore" }, { 2, "Self Crafted" }, { 3, "Green Quality" }, { 6, "Quest Only" }, { ONE_RATE_SETTING_INDEX, "One Rate" } };
+
+    bool OnChallenge(Player* player, uint8 index)
+    {
+        return player->GetPlayerSetting(CHALLENGE_SETTING_SOURCE, index).value != 0;
+    }
+
+    bool XpPaused(Player* player)
+    {
+        return player->HasPlayerFlag(PLAYER_FLAGS_NO_XP_GAIN);
+    }
+
+    // Why the rate cannot be changed now, or empty.
+    std::string XpRateRefusal(Player* player)
+    {
+        if (OnChallenge(player, ONE_RATE_SETTING_INDEX))
+            return "Turned off by your One Rate challenge, which keeps you at 1x until level 80.";
+        if (XpPaused(player))
+            return "Your experience is paused. Resume it to change the rate.";
+        return "";
+    }
+
+    // Why experience cannot be paused, or empty. Resuming is never refused: a character paused before it took a challenge would be stuck at its level.
+    std::string XpPauseRefusal(Player* player)
+    {
+        if (XpPaused(player))
+            return "";
+        std::string names;
+        uint32 count = 0;
+        for (auto const& [index, name] : CHALLENGES)
+        {
+            if (!OnChallenge(player, index))
+                continue;
+            names += (count++ ? ", " : "") + std::string(name);
+        }
+        if (!count)
+            return "";
+        return "Challenge characters cannot pause experience. Your " + std::string(count > 1 ? "challenges: " : "challenge: ") + names + ".";
+    }
+
+    // Pauses or resumes experience as the stock Experience Eliminators do: the same flag and the same cost (ToggleXP.Cost).
+    void PauseXp(Player* player, bool pause)
+    {
+        if (pause == XpPaused(player))
+            return;
+        std::string const refusal = pause ? XpPauseRefusal(player) : "";
+        if (!refusal.empty())
+        {
+            Notify(player, refusal);
+            return;
+        }
+        uint32 const cost = sWorld->getIntConfig(CONFIG_TOGGLE_XP_COST);
+        if (!player->HasEnoughMoney(cost))
+        {
+            Notify(player, "You need " + MoneyText(cost) + " to " + (pause ? "pause" : "resume") + " your experience.");
+            return;
+        }
+        player->ModifyMoney(-int32(cost));
+        if (pause)
+            player->SetPlayerFlag(PLAYER_FLAGS_NO_XP_GAIN);
+        else
+            player->RemovePlayerFlag(PLAYER_FLAGS_NO_XP_GAIN);
+        Notify(player, pause ? "Experience paused. You stay at this level until you resume it." : "Experience resumed.");
+    }
+
     float CurrentXpRate(Player* player)
     {
+        if (OnChallenge(player, ONE_RATE_SETTING_INDEX))
+            // mod-individual-xp writes this rate itself at the next XP gain or login
+            return player->CustomData.GetDefault<PickedXpRate>(XP_RATE_KEY)->rate = sConfigMgr->GetOption<float>("IndividualXp.Tofu.OneRateXP", 1.0f, false);
         if (PickedXpRate const* picked = player->CustomData.Get<PickedXpRate>(XP_RATE_KEY))
             return picked->rate;
         if (QueryResult result = CharacterDatabase.Query("SELECT XPRate FROM individualxp WHERE CharacterGUID = {}", player->GetGUID().GetCounter()))
@@ -850,6 +921,11 @@ namespace
 
     void SetXpRate(Player* player, std::string const& text)
     {
+        if (std::string const refusal = XpRateRefusal(player); !refusal.empty())
+        {
+            Notify(player, refusal);
+            return;
+        }
         if (!IsValidRate(text))
         {
             Notify(player, "Pick an XP rate from 1 to 20.");
@@ -861,6 +937,11 @@ namespace
 
     void ResetXpRate(Player* player)
     {
+        if (std::string const refusal = XpRateRefusal(player); !refusal.empty())
+        {
+            Notify(player, refusal);
+            return;
+        }
         if (RunCommand(player, ".xp default"))
             player->CustomData.GetDefault<PickedXpRate>(XP_RATE_KEY)->rate = sConfigMgr->GetOption<float>("IndividualXp.DefaultXPRate", 1.0f, false);
     }
@@ -1095,6 +1176,13 @@ namespace TofuCharServices
         add("realm", g_Config.realmFirst ? Flag(RealmFirstEligible(player)) : "-1");
         add("xp", g_Config.xp ? Number(CurrentXpRate(player)) : "-1");
         add("xpMax", Number(MaxXpRate()));
+        if (g_Config.xp)
+        {
+            add("xpNo", XpRateRefusal(player));
+            add("xpPaused", Flag(XpPaused(player)));
+            add("xpPauseNo", XpPauseRefusal(player));
+            add("xpPauseCost", std::to_string(sWorld->getIntConfig(CONFIG_TOGGLE_XP_COST)));
+        }
 
         add("shelf", Flag(TofuCharacterShelf::IsEnabled()));
         add("maxActive", std::to_string(TofuCharacterShelf::MaxActive()));
@@ -1221,6 +1309,11 @@ namespace TofuCharServices
         {
             if (g_Config.xp)
                 ResetXpRate(player);
+        }
+        else if (action == "xppause")
+        {
+            if (g_Config.xp)
+                PauseXp(player, a == "1");
         }
         else if (action == "order")
             MoveListed(player, id, b == "up" ? CHARACTER_ORDER_ACTION_MOVE_UP : b == "down" ? CHARACTER_ORDER_ACTION_MOVE_DOWN : b == "top" ? CHARACTER_ORDER_ACTION_MOVE_TOP : CHARACTER_ORDER_ACTION_MOVE_BOTTOM);

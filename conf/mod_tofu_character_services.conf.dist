@@ -123,7 +123,7 @@ TofuCharServices.AutoAlt.Enable = 0
 TofuCharServices.AoeLoot.Enable = 0
 
 #    TofuCharServices.Xp.Enable
-#        Description: Offer the Experience Rate slider (.xp set) and its Reset (.xp default; mod-individual-xp). That module still applies IndividualXp.MaxXPRate and its
+#        Description: Offer the Experience Rate slider (.xp set), its Reset (.xp default; mod-individual-xp), and Pause and Resume (at the cost of worldserver.conf's ToggleXP.Cost; refused for challenge characters). That module still applies IndividualXp.MaxXPRate and its
 #                     challenge locks.
 #        Default:     0 - Off
 #                     1 - On
