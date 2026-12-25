@@ -847,10 +847,10 @@ namespace
     };
     constexpr char XP_RATE_KEY[] = "TofuCharServicesXpRate";
 
-    // mod-challenge-modes keeps its challenges as player settings. These make a challenge character, which cannot pause its experience; Progression (10) does not. One Rate alone also locks the rate (mod-individual-xp, IndividualXp.Tofu.OneRateIndex).
+    // mod-challenge-modes keeps its challenges as player settings. These make a challenge character, which cannot pause its experience; Progression (10) does not. The Long Road alone also locks the rate (mod-individual-xp, IndividualXp.Tofu.OneRateIndex).
     constexpr char CHALLENGE_SETTING_SOURCE[] = "mod-challenge-modes";
     constexpr uint8 ONE_RATE_SETTING_INDEX = 9;
-    constexpr std::pair<uint8, char const*> CHALLENGES[] = { { 0, "Hardcore" }, { 2, "Self Crafted" }, { 3, "Green Quality" }, { 6, "Quest Only" }, { ONE_RATE_SETTING_INDEX, "One Rate" } };
+    constexpr std::pair<uint8, char const*> CHALLENGES[] = { { 0, "Hardcore" }, { 2, "Self-Made" }, { 3, "Threadbare" }, { 6, "Wayfarer" }, { ONE_RATE_SETTING_INDEX, "The Long Road" }, { 14, "Exiled" } };
 
     bool OnChallenge(Player* player, uint8 index)
     {
@@ -866,8 +866,8 @@ namespace
     std::string XpRateRefusal(Player* player)
     {
         if (OnChallenge(player, ONE_RATE_SETTING_INDEX))
-            // Still on at level 80: a full run (mod-challenge-modes), which ends when the final raid is beaten.
-            return std::string("Turned off by your One Rate challenge, which keeps you at 1x ") + (player->GetLevel() >= 80 ? "until you beat the final raid." : "until level 80 (on a full run, until you beat the final raid).");
+            // Still on at level 80: Progression is on too (mod-challenge-modes), which ends when the final raid is beaten.
+            return std::string("Turned off by The Long Road challenge, which keeps you at 1x ") + (player->GetLevel() >= 80 ? "until you beat the final raid." : "until level 80 (with Progression, until you beat the final raid).");
         if (XpPaused(player))
             return "Your experience is paused. Resume it to change the rate.";
         return "";
