@@ -59,6 +59,11 @@
 #include "tofu_talent_sets.h"
 #include "tofu_unstuck.h"
 
+#if __has_include("JournalTofuIsland.h")
+#include "JournalTofuIsland.h"
+#define TOFU_HAS_JOURNAL_ISLAND
+#endif
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -95,6 +100,7 @@ namespace
     constexpr char SETTING_SOURCE[] = "mod-tofu-character-services";
     constexpr uint32 SETTING_PAID = 0;
     // Unix time Leave combat is ready again (1 and 2 are the talent sets, 3 is Unstuck).
+    constexpr uint32 SETTING_CHANGE = 5; // the at-login flag of a paid change until the login after it is finished, for the Journal's achievements
     constexpr uint32 SETTING_LEAVE_READY_AT = 4;
 
     constexpr float XP_RATE_MIN = 1.0f;
@@ -635,6 +641,7 @@ namespace
             player->ModifyMoney(-int32(service.cost));
 
         player->UpdatePlayerSetting(SETTING_SOURCE, SETTING_PAID, service.cost);
+        player->UpdatePlayerSetting(SETTING_SOURCE, SETTING_CHANGE, uint32(service.flag));
         player->SetAtLoginFlag(service.flag);
         // Save now so the flag, the payment, and the refund record cannot be lost to a crash before logout.
         player->SaveToDB(false, false);
@@ -656,12 +663,25 @@ namespace
 
         player->RemoveAtLoginFlag(AtLoginFlags(PENDING_MASK), true);
         player->UpdatePlayerSetting(SETTING_SOURCE, SETTING_PAID, 0);
+        player->UpdatePlayerSetting(SETTING_SOURCE, SETTING_CHANGE, 0);
         if (refund)
             player->ModifyMoney(int32(refund));
         player->SaveToDB(false, false);
 
         LOG_INFO("module", "mod-tofu-character-services: {} (guid {}) cancelled a pending change; refunded {} copper.", player->GetName(), player->GetGUID().GetCounter(), refund);
         Notify(player, refund ? "Your change is cancelled and " + MoneyText(refund) + " was refunded." : std::string("Your change is cancelled."));
+    }
+
+    // At login: a paid change whose at-login flag is gone was finished on the character screen. An altbot logs in without that screen, so its flag is still there and nothing happens.
+    void ReportFinishedChange(Player* player)
+    {
+        uint32 const flag = player->GetPlayerSetting(SETTING_SOURCE, SETTING_CHANGE).value;
+        if (!flag || player->HasAtLoginFlag(AtLoginFlags(flag)))
+            return;
+        player->UpdatePlayerSetting(SETTING_SOURCE, SETTING_CHANGE, 0);
+#ifdef TOFU_HAS_JOURNAL_ISLAND
+        Journal::Island::OnIdentityChanged(player, flag == AT_LOGIN_RENAME ? Journal::Island::Identity::NAME : flag == AT_LOGIN_CHANGE_RACE ? Journal::Island::Identity::RACE : Journal::Island::Identity::FACTION);
+#endif
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -1452,7 +1472,13 @@ public:
 class TofuCharServicesPlayerScript : public PlayerScript
 {
 public:
-    TofuCharServicesPlayerScript() : PlayerScript("TofuCharServicesPlayerScript", { PLAYERHOOK_ON_GOSSIP_SELECT, PLAYERHOOK_ON_LOGOUT }) { }
+    TofuCharServicesPlayerScript() : PlayerScript("TofuCharServicesPlayerScript", { PLAYERHOOK_ON_GOSSIP_SELECT, PLAYERHOOK_ON_LOGIN, PLAYERHOOK_ON_LOGOUT }) { }
+
+    void OnPlayerLogin(Player* player) override
+    {
+        if (player && player->GetSession() && !player->GetSession()->IsHeadless())
+            ReportFinishedChange(player);
+    }
 
     // Runs in WorldSession::LogoutPlayer after the logout save and before the client is sent to the character screen,
     // so the character list the client asks for next already shows the move. The save never writes characters.account.
