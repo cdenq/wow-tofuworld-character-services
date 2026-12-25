@@ -87,6 +87,10 @@ namespace
     // The Tofu mod-aoe-loot fork stores the character's .aoeloot choice in this player setting (1 = off; read only here).
     constexpr char AOE_LOOT_SETTING_SOURCE[] = "mod-aoe-loot";
     constexpr uint8 AOE_LOOT_SETTING_INDEX = 0;
+    // The Tofu mod-auto-gather fork (.nodetrack) and mod-tofu-node-glow (.nodeglow) store what the character turned off as bits in index 0 of these player settings (0 = everything on; read only here).
+    constexpr char TRACK_SETTING_SOURCE[] = "mod-auto-gather";
+    constexpr char GLOW_SETTING_SOURCE[] = "mod-tofu-node-glow";
+    constexpr uint8 NODE_SETTING_INDEX = 0;
     // Player setting that remembers what was paid for the pending change, so a cancel refunds exactly that.
     constexpr char SETTING_SOURCE[] = "mod-tofu-character-services";
     constexpr uint32 SETTING_PAID = 0;
@@ -132,6 +136,8 @@ namespace
         bool aoeLoot = false;
         bool xp = false;
         bool realmFirst = false;
+        bool nodeTracking = false;
+        bool nodeGlow = false;
         bool resetCooldowns = false;
         uint32 resetCooldownsCost = 0;
         std::unordered_set<uint32> resetCooldownsZones;
@@ -160,6 +166,8 @@ namespace
         g_Config.aoeLoot = sConfigMgr->GetOption<bool>("TofuCharServices.AoeLoot.Enable", false);
         g_Config.xp = sConfigMgr->GetOption<bool>("TofuCharServices.Xp.Enable", false);
         g_Config.realmFirst = sConfigMgr->GetOption<bool>("TofuCharServices.RealmFirst.Enable", false);
+        g_Config.nodeTracking = sConfigMgr->GetOption<bool>("TofuCharServices.NodeTracking.Enable", false);
+        g_Config.nodeGlow = sConfigMgr->GetOption<bool>("TofuCharServices.NodeGlow.Enable", false);
         g_Config.resetCooldowns = sConfigMgr->GetOption<bool>("TofuCharServices.ResetCooldowns.Enable", false);
         g_Config.resetCooldownsCost = sConfigMgr->GetOption<uint32>("TofuCharServices.ResetCooldowns.Cost", 0);
         g_Config.resetCooldownsZones.clear();
@@ -770,6 +778,43 @@ namespace
         return player->GetPlayerSetting(REALM_FIRST_SETTING_SOURCE, REALM_FIRST_SETTING_INDEX).value == 0;
     }
 
+    // One kind of node in Node Tracking or Node Glow.
+    struct NodeKind
+    {
+        char const* name; // the action's value and the command's word
+        char const* key; // the Overview row
+        uint32 offBit;
+    };
+    constexpr NodeKind TRACK_KINDS[] = { { "herbs", "trackHerbs", 0x1 }, { "ore", "trackOre", 0x2 }, { "fish", "trackFish", 0x4 } };
+    constexpr NodeKind GLOW_KINDS[] = { { "herbs", "glowHerbs", 0x1 }, { "ore", "glowOre", 0x2 }, { "quest", "glowQuest", 0x4 } };
+    constexpr uint32 SPELL_FIND_FISH = 43308;
+
+    bool ConfOn(char const* key, bool fallback)
+    {
+        return sConfigMgr->GetOption<bool>(key, fallback, false);
+    }
+
+    // Why this character gets nothing from a kind whatever it picks, or empty. The other modules' own rules, so change them together.
+    std::string NodeRefusal(Player* player, bool glow, std::string_view kind)
+    {
+        bool const herbs = kind == "herbs";
+        bool offered = false;
+        if (glow)
+            offered = kind == "quest" ? ConfOn("NodeGlow.Herbs", false) || ConfOn("NodeGlow.Ore", false) : ConfOn(herbs ? "NodeGlow.Herbs" : "NodeGlow.Ore", false);
+        else
+            offered = ConfOn("AutoGather.Enable", true) && ConfOn("AutoGather.AutoTrack", true) && (kind != "fish" || ConfOn("AutoGather.TrackFishing", false));
+        if (!offered)
+            return "Not offered on this server right now.";
+
+        if (kind == "quest")
+            return "";
+        if (kind != "fish")
+            return player->GetSkillValue(herbs ? SKILL_HERBALISM : SKILL_MINING) > 0 ? "" : herbs ? "You need Herbalism." : "You need Mining.";
+        if (!player->GetSkillValue(SKILL_FISHING))
+            return "You need Fishing, and Find Fish from the Weather-Beaten Journal.";
+        return player->HasSpell(SPELL_FIND_FISH) ? "" : "You need Find Fish, which the Weather-Beaten Journal teaches.";
+    }
+
     // Runs a player command exactly as if the player had typed it (".xp set 2" and so on). The command's own module
     // checks permissions and replies in the player's chat. True when the command ran and did not refuse.
     bool RunCommand(Player* player, std::string const& command)
@@ -918,6 +963,14 @@ namespace
             return false;
         float const rate = std::strtof(text.c_str(), nullptr);
         return rate >= XP_RATE_MIN && rate <= XP_RATE_MAX;
+    }
+
+    // kind is one of the kinds above or "all"; anything else is dropped, so no typed text reaches a command.
+    template <std::size_t N>
+    void SetNodeKind(Player* player, char const* command, NodeKind const (&kinds)[N], std::string const& kind, bool on)
+    {
+        if (kind == "all" || std::any_of(std::begin(kinds), std::end(kinds), [&kind](NodeKind const& entry) { return kind == entry.name; }))
+            RunCommand(player, std::string(command) + " " + kind + (on ? " on" : " off"));
     }
 
     void SetXpRate(Player* player, std::string const& text)
@@ -1175,6 +1228,18 @@ namespace TofuCharServices
 
         add("aoe", g_Config.aoeLoot ? Flag(AoeLootOn(player)) : "-1");
         add("realm", g_Config.realmFirst ? Flag(RealmFirstEligible(player)) : "-1");
+        auto addNodes = [&](auto const& kinds, bool offered, bool glow)
+        {
+            uint32 const off = offered ? player->GetPlayerSetting(glow ? GLOW_SETTING_SOURCE : TRACK_SETTING_SOURCE, NODE_SETTING_INDEX).value : 0;
+            for (NodeKind const& kind : kinds)
+            {
+                add(kind.key, offered ? Flag(!(off & kind.offBit)) : "-1");
+                if (offered)
+                    add((std::string(kind.key) + "No").c_str(), NodeRefusal(player, glow, kind.name));
+            }
+        };
+        addNodes(TRACK_KINDS, g_Config.nodeTracking, false);
+        addNodes(GLOW_KINDS, g_Config.nodeGlow, true);
         add("xp", g_Config.xp ? Number(CurrentXpRate(player)) : "-1");
         add("xpMax", Number(MaxXpRate()));
         if (g_Config.xp)
@@ -1301,6 +1366,16 @@ namespace TofuCharServices
             if (g_Config.realmFirst)
                 RunCommand(player, a == "1" ? ".realmfirst optout off" : ".realmfirst optout on");
         }
+        else if (action == "track")
+        {
+            if (g_Config.nodeTracking)
+                SetNodeKind(player, ".nodetrack", TRACK_KINDS, a, b == "1");
+        }
+        else if (action == "glow")
+        {
+            if (g_Config.nodeGlow)
+                SetNodeKind(player, ".nodeglow", GLOW_KINDS, a, b == "1");
+        }
         else if (action == "xp")
         {
             if (g_Config.xp)
@@ -1404,7 +1479,7 @@ public:
     void OnAfterConfigLoad(bool /*reload*/) override
     {
         LoadConfig();
-        LOG_INFO("module", "mod-tofu-character-services: {} (name {}c, race {}c, faction {}c, leave combat {} every {}s, .charorder {}, autoalt {}, aoeloot {}, xp {}, realm first {}, migrate {}, refresh in {} zones, {}, {}, {}).", g_Config.enable ? "enabled" : "disabled", g_Config.renameCost, g_Config.raceCost, g_Config.factionCost, g_Config.leaveCombat ? "on" : "off", g_Config.leaveCombatCooldown, g_Config.command ? "on" : "off", g_Config.autoAlt ? "on" : "off", g_Config.aoeLoot ? "on" : "off", g_Config.xp ? "on" : "off", g_Config.realmFirst ? "on" : "off", g_Config.migrate ? "on" : "off", g_Config.resetCooldowns ? g_Config.resetCooldownsZones.size() : 0, TofuUnstuck::StatusText(), TofuTalentSets::StatusText(), TofuCharacterShelf::StatusText());
+        LOG_INFO("module", "mod-tofu-character-services: {} (name {}c, race {}c, faction {}c, leave combat {} every {}s, .charorder {}, autoalt {}, aoeloot {}, xp {}, realm first {}, node tracking {}, node glow {}, migrate {}, refresh in {} zones, {}, {}, {}).", g_Config.enable ? "enabled" : "disabled", g_Config.renameCost, g_Config.raceCost, g_Config.factionCost, g_Config.leaveCombat ? "on" : "off", g_Config.leaveCombatCooldown, g_Config.command ? "on" : "off", g_Config.autoAlt ? "on" : "off", g_Config.aoeLoot ? "on" : "off", g_Config.xp ? "on" : "off", g_Config.realmFirst ? "on" : "off", g_Config.nodeTracking ? "on" : "off", g_Config.nodeGlow ? "on" : "off", g_Config.migrate ? "on" : "off", g_Config.resetCooldowns ? g_Config.resetCooldownsZones.size() : 0, TofuUnstuck::StatusText(), TofuTalentSets::StatusText(), TofuCharacterShelf::StatusText());
     }
 };
 

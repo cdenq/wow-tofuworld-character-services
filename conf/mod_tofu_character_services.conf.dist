@@ -139,6 +139,20 @@ TofuCharServices.Xp.Enable = 0
 
 TofuCharServices.RealmFirst.Enable = 0
 
+#    TofuCharServices.NodeTracking.Enable
+#        Description: Offer Node Tracking: herbs, ore, and fishing pools on the minimap, each on or off (.nodetrack; Tofu fork of mod-auto-gather, whose AutoGather.AutoTrack must be 1, and AutoGather.TrackFishing for the pools).
+#        Default:     0 - Off
+#                     1 - On
+
+TofuCharServices.NodeTracking.Enable = 0
+
+#    TofuCharServices.NodeGlow.Enable
+#        Description: Offer Node Glow: the glow on herbs, ore, and quest plants and minerals, each on or off (.nodeglow; mod-tofu-node-glow, with NodeGlow.Herbs and NodeGlow.Ore).
+#        Default:     0 - Off
+#                     1 - On
+
+TofuCharServices.NodeGlow.Enable = 0
+
 #    TofuCharServices.Migrate.Enable
 #        Description: Offer Move to Another Account: after a warning and a typed account name, moves the
 #                     character to that account for good and returns the player to the character screen. Refused for

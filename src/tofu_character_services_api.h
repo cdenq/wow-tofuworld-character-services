@@ -28,6 +28,7 @@ namespace TofuCharServices
     //   pending          the change waiting for the character screen: name, race, faction, or empty
     //   nameCost, raceCost, factionCost copper; migrate 1 when offered
     //   aoe, realm       1 on, 0 off, -1 not offered
+    //   trackHerbs, trackOre, trackFish, glowHerbs, glowOre, glowQuest    the same for each kind of Node Tracking and Node Glow; when offered also each key with No: why the character gets nothing from it (empty: it does)
     //   xp               the character's rate, or -1 when not offered; xpMax the highest it can pick; when offered also xpNo why the rate cannot change now (empty: it can), xpPaused 1 while experience is paused, xpPauseNo why it cannot be paused, xpPauseCost copper for either
     //   shelf            1 when offered; maxActive
     //   talents          1 when offered; maxSets, loadCost copper
@@ -48,7 +49,7 @@ namespace TofuCharServices
 
     // Runs a button. The answer is a yellow line on screen and in chat, as every service gives. False for an action that does not exist.
     //   name, race, faction, cancel, unstuck, leave, refresh, xpreset          no values
-    //   migrate <account name>, aoe <1 or 0>, realm <1 or 0>, xp <rate>, xppause <1 pause or 0 resume>
+    //   migrate <account name>, aoe <1 or 0>, realm <1 or 0>, track <herbs, ore, fish, or all> <1 or 0>, glow <herbs, ore, quest, or all> <1 or 0>, xp <rate>, xppause <1 pause or 0 resume>
     //   order <guid> <up, down, top, or bottom>, shelve <guid>, take <guid>, swap <shelved guid> <listed guid>
     //   setsave <name>, setload <id>, setover <id>, setname <id> <name>, setdel <id>
     bool Act(Player* player, std::string const& action, std::string const& a, std::string const& b);
