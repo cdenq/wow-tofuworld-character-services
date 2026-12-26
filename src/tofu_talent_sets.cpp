@@ -1197,8 +1197,10 @@ namespace
                 return;
             for (char const* table : { "tofu_talent_set", "tofu_talent_set_talent", "tofu_talent_set_action", "tofu_talent_set_pet_talent", "tofu_talent_set_pet_bar" })
                 CharacterDatabase.DirectExecute("DELETE t FROM {} t LEFT JOIN characters c ON c.guid = t.guid WHERE c.guid IS NULL", table);
+            // A hunter pet in the Journal's stable (mod-forever-journal) has no character_pet row until it is taken out, and keeps its sets. Without that module the table is missing.
+            std::string const stored = CharacterDatabase.Query("SHOW TABLES LIKE 'mod_forever_journal_tofu_stable_pet'") ? " AND NOT EXISTS (SELECT 1 FROM mod_forever_journal_tofu_stable_pet s WHERE s.id = t.pet_number)" : "";
             for (char const* table : { "tofu_talent_set_pet_talent", "tofu_talent_set_pet_bar" })
-                CharacterDatabase.DirectExecute("DELETE t FROM {} t LEFT JOIN character_pet p ON p.id = t.pet_number WHERE p.id IS NULL", table);
+                CharacterDatabase.DirectExecute("DELETE t FROM {} t LEFT JOIN character_pet p ON p.id = t.pet_number WHERE p.id IS NULL{}", table, stored);
         }
     };
 }
