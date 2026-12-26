@@ -14,10 +14,12 @@
  *   the player and from every group member and their pets on the same map, and so is every positive aura they
  *   triggered; with ClearOwnBuffs (default on) every other positive, non-passive aura from the player's own spellbook
  *   spells is removed too, because talents change a buff's strength when it is cast (Improved Power Word: Fortitude
- *   and the like), except the player's own stances, presences, and forms; negative auras (Forbearance, Weakened Soul,
+ *   and the like), except the player's own stances and forms; negative auras (Forbearance, Weakened Soul,
  *   Hypothermia, Sated, Exhaustion) always stay;
- * - an offhand that only Titan's Grip or a shaman's Dual Wield allowed is put back on when the new set allows it, and
- *   the load is refused when it could not fit in the bags (the core would mail it);
+ * - what the player keeps on all the time (presence, aspect, paladin aura, tracking, Trueshot Aura, a talent's form) is
+ *   cast again at the end when the new set still has it, so it stays on at the new talents' strength;
+ * - an offhand that only Titan's Grip or a shaman's Dual Wield allowed is put back on when the new set allows it; with
+ *   full bags the core mails it at the reset, and the player is told;
  * - the player's single-target auras on others, Righteous Fury, and form bonuses are cleared as ActivateSpec does;
  * - mana and the current power go to 0, as a dual spec switch does;
  * - the cooldown-reset talents listed in CooldownOnLoadSpells (Cold Snap, Readiness, Preparation) start their
@@ -531,6 +533,46 @@ namespace
         return known;
     }
 
+    // Spells the player keeps on all the time: presences, aspects, paladin auras, tracking, forms, and other lasting auras
+    // that cover the group (Trueshot Aura). Not the lasting buffs with a cooldown of their own (Combustion, Presence of Mind).
+    bool IsStanceLike(SpellInfo const* info)
+    {
+        if (info->IsPassive() || info->RecoveryTime)
+            return false;
+        switch (info->GetSpellSpecific())
+        {
+            case SPELL_SPECIFIC_PRESENCE:
+            case SPELL_SPECIFIC_ASPECT:
+            case SPELL_SPECIFIC_AURA:
+            case SPELL_SPECIFIC_TRACKER:
+                return true;
+            default:
+                return info->HasAreaAuraEffect() || info->HasAura(SPELL_AURA_MOD_SHAPESHIFT);
+        }
+    }
+
+    // The stance-like spells the player has on itself from its own cast.
+    std::vector<uint32> ActiveStances(Player* player)
+    {
+        std::vector<uint32> stances;
+        for (auto const& [spellId, application] : player->GetAppliedAuras())
+        {
+            Aura const* aura = application ? application->GetBase() : nullptr;
+            if (aura && !aura->IsRemoved() && aura->IsPermanent() && aura->GetCasterGUID() == player->GetGUID() && !aura->GetCastItemGUID() && player->HasActiveSpell(spellId) && IsStanceLike(aura->GetSpellInfo()))
+                stances.push_back(spellId);
+        }
+        return stances;
+    }
+
+    // Casts again what the load took off and the new set still has. Their strength and their talent bonuses (Improved
+    // Devotion Aura, Improved Blood Presence) are fixed when they are cast, so keeping the old aura would keep the old talents.
+    void RestoreStances(Player* player, std::vector<uint32> const& stances)
+    {
+        for (uint32 spellId : stances)
+            if (player->HasActiveSpell(spellId) && !player->HasAura(spellId, player->GetGUID()))
+                player->CastSpell(player, spellId, true);
+    }
+
     // Removes the auras the player cast that must not outlive the swap (see the file comment), from one unit.
     // Only positive auras: lockouts and markers the player cast (Forbearance, Weakened Soul, Hypothermia, Sated,
     // Exhaustion, the immunity markers) must stay, or a load would allow a second immunity or Bloodlust.
@@ -560,7 +602,7 @@ namespace
             SpellInfo const* info = aura->GetSpellInfo();
             if (!info || info->SpellFamilyName != classFamily || !ownChains.count(sSpellMgr->GetFirstSpellInChain(info->Id)))
                 continue;
-            // The player's own stances, presences, and forms stay (one the new set lacks was removed above).
+            // The player's own stances and forms stay (one the new set lacks was removed above).
             if (target == player && info->HasAura(SPELL_AURA_MOD_SHAPESHIFT))
                 continue;
             remove.insert(aura->GetId());
@@ -691,24 +733,13 @@ namespace
         }
 
         // The reset takes off an offhand that only Titan's Grip or a shaman's Dual Wield allowed (to the bags, or by mail
-        // when they are full), and learning the talent again does not put it back. Refuse when it would be mailed, and
-        // put it back below once the new set allows it.
+        // when they are full), and learning the talent again does not put it back; that is done below.
         ObjectGuid offhandGuid;
         if (Item* offhand = player->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_OFFHAND))
-        {
-            if (player->CanTitanGrip() || (player->getClass() == CLASS_SHAMAN && player->CanDualWield()))
-            {
-                ItemPosCountVec dest;
-                if (player->CanStoreItem(NULL_BAG, NULL_SLOT, dest, offhand, false) != EQUIP_ERR_OK)
-                {
-                    Notify(player, "Free a bag slot for your offhand first.");
-                    return;
-                }
-            }
             offhandGuid = offhand->GetGUID();
-        }
 
         std::unordered_set<uint32> const before = KnownSpecSpells(player);
+        std::vector<uint32> const stances = ActiveStances(player);
 
         // As Player::ActivateSpec: stop casting, send away the pet and everything summoned or controlled.
         if (player->IsNonMeleeSpellCast(false))
@@ -816,6 +847,8 @@ namespace
                         player->SwapItem(item->GetPos(), dest);
                 }
 
+        RestoreStances(player, stances);
+
         // As a dual spec switch: mana and the current power start from 0.
         Powers const power = player->getPowerType();
         if (power != POWER_MANA)
@@ -876,6 +909,8 @@ namespace
         if (skipped)
             text += "; " + std::to_string(skipped) + " action buttons skipped (spells you do not know)";
         text += ".";
+        if (offhandGuid && !player->GetItemByGuid(offhandGuid))
+            text += " Your bags were full, so your offhand is in your mailbox.";
         Notify(player, text);
     }
 
@@ -1145,8 +1180,7 @@ namespace
                 if (!set || set->talents != CaptureTalents(owner))
                     return;
                 if (std::optional<PetData> data = LoadPet(guid, id, petNumber))
-                    if (CapturePetTalents(current) != data->talents)
-                        ApplyPet(owner, current, *data);
+                    ApplyPet(owner, current, *data);
             }, 500ms);
         }
     };

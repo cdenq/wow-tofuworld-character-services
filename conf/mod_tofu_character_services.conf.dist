@@ -195,9 +195,9 @@ TofuCharServices.Shelf.MaxActive = 9
 #                     buttons, and the talents and action bar of the hunter pet that is out), then load, overwrite,
 #                     rename, or delete sets. Loading rebuilds the active spec from the set at no reset cost; the
 #                     other dual spec is not touched. Refused for bots, when dead, in combat, in a duel, in a
-#                     battleground or arena, on a flight path, in a vehicle, while mounted, for an Iron Man
-#                     character, and when an offhand that only Titan's Grip or Dual Wield allows would not fit in the
-#                     bags. A load sends away the pet, totems, and summons, clears the player's own buffs as
+#                     battleground or arena, on a flight path, in a vehicle, while mounted, and for an Iron
+#                     Man character. An offhand that only Titan's Grip or Dual Wield allows comes off at a load and
+#                     goes back on when the set allows it; with full bags it is mailed. A load sends away the pet, totems, and summons, clears the player's own buffs as
 #                     ClearOwnBuffs says, and empties mana and the current power, as a dual spec switch does.
 #                     Needs EnablePlayerSettings = 1 in worldserver.conf.
 #        Default:     0 - Off
@@ -236,7 +236,8 @@ TofuCharServices.TalentSets.IncludeActionBars = 1
 #    TofuCharServices.TalentSets.ClearOwnBuffs
 #        Description: At a load, remove every positive, non-passive aura from the player's own spellbook spells that
 #                     the player cast on themselves, group members, and their pets on the same map (talents change a
-#                     buff's strength when it is cast), except the player's own stances, presences, and forms.
+#                     buff's strength when it is cast), except the player's own stances and forms. Presences, aspects, paladin auras, tracking,
+#                     and Trueshot Aura are cast again when the new set still has them.
 #                     Positive auras from spells, talents, and glyphs the new set does not have are removed either way.
 #                     Negative auras such as Forbearance, Weakened Soul, Hypothermia, Sated, and Exhaustion always stay.
 #        Default:     1 - On
