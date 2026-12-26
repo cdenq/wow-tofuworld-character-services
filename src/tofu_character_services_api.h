@@ -35,7 +35,7 @@ namespace TofuCharServices
     //   alts             1 when offered
     std::vector<Row> Overview(Player* player);
 
-    // The account's characters in character screen order: <guid>, <name>, <level>, <race>, <gender 0 male 1 female>, <class>, <1 on the shelf>, <1 the character being played>, <1 an autonomous alt>.
+    // The account's characters in character screen order: <guid>, <name>, <level>, <race>, <gender 0 male 1 female>, <class>, <1 on the shelf>, <1 the character being played>, <1 an autonomous alt>, <1 fallen: it died on Hardcore>.
     std::vector<Row> Roster(Player* player);
 
     // Every autonomous alt on the realm: <name>, <level>, <class>, <1 in the world now>.

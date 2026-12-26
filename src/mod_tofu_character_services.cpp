@@ -877,6 +877,15 @@ namespace
         return player->GetPlayerSetting(CHALLENGE_SETTING_SOURCE, index).value != 0;
     }
 
+    // Died on Hardcore: Hardcore (0) is still on and the dead flag (8) is set. mod-challenge-modes calls it Oathfallen.
+    constexpr uint8 HARDCORE_SETTING_INDEX = 0;
+    constexpr uint8 HARDCORE_DEAD_SETTING_INDEX = 8;
+
+    bool IsFallen(Player* player)
+    {
+        return OnChallenge(player, HARDCORE_SETTING_INDEX) && OnChallenge(player, HARDCORE_DEAD_SETTING_INDEX);
+    }
+
     bool XpPaused(Player* player)
     {
         return player->HasPlayerFlag(PLAYER_FLAGS_NO_XP_GAIN);
@@ -1286,18 +1295,23 @@ namespace TofuCharServices
             return rows;
 
         QueryResult result = CharacterDatabase.Query(
-            "SELECT c.guid, c.name, c.level, c.race, c.gender, c.class, COALESCE(s.data, '') FROM characters c "
+            "SELECT c.guid, c.name, c.level, c.race, c.gender, c.class, COALESCE(s.data, ''), COALESCE(h.data, '') FROM characters c "
             "LEFT JOIN character_settings s ON s.guid = c.guid AND s.source = '{}' "
+            "LEFT JOIN character_settings h ON h.guid = c.guid AND h.source = '{}' "
             "WHERE c.account = {} AND c.deleteInfos_Name IS NULL ORDER BY COALESCE(c.`order`, c.guid), c.guid",
-            AUTOALT_SETTING_SOURCE, player->GetSession()->GetAccountId());
+            AUTOALT_SETTING_SOURCE, CHALLENGE_SETTING_SOURCE, player->GetSession()->GetAccountId());
         if (!result)
             return rows;
         do
         {
             Field* fields = result->Fetch();
             uint32 const guid = fields[0].Get<uint32>();
+            // The character being played may have settings the database does not hold yet.
+            std::string const challenges = fields[7].Get<std::string>();
+            bool const me = guid == player->GetGUID().GetCounter();
+            bool const fallen = me ? IsFallen(player) : SettingValue(challenges, HARDCORE_SETTING_INDEX) && SettingValue(challenges, HARDCORE_DEAD_SETTING_INDEX);
             rows.push_back({ std::to_string(guid), fields[1].Get<std::string>(), std::to_string(fields[2].Get<uint8>()), std::to_string(fields[3].Get<uint8>()), std::to_string(fields[4].Get<uint8>()),
-                std::to_string(fields[5].Get<uint8>()), Flag(TofuCharacterShelf::OnShelf(guid)), Flag(guid == player->GetGUID().GetCounter()), Flag(SettingValue(fields[6].Get<std::string>(), 0) != 0) });
+                std::to_string(fields[5].Get<uint8>()), Flag(TofuCharacterShelf::OnShelf(guid)), Flag(me), Flag(SettingValue(fields[6].Get<std::string>(), 0) != 0), Flag(fallen) });
         } while (result->NextRow());
         return rows;
     }
@@ -1355,6 +1369,11 @@ namespace TofuCharServices
         if (!g_Config.enable)
         {
             Notify(player, "Character services are closed.");
+            return true;
+        }
+        if (IsFallen(player))
+        {
+            Notify(player, "You are Oathfallen. Character services are closed to you.");
             return true;
         }
 
